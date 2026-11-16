@@ -9,7 +9,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/logic"
 	. "github.com/MirrorChyan/resource-backend/internal/logic/misc"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/errs"
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 )
@@ -23,20 +23,20 @@ const (
 func (h *VersionHandler) registerAltSource(r fiber.Router, dau fiber.Handler) {
 	g := r.Group(altSourcePath)
 	g.Get("/"+altSourceIcon+"/:sid", h.GetAltSourceIcon)
-	// Get serves HEAD requests too, and would count a probe as a download
+	// answers a probe without counting it as a download
 	g.Head("/:cdk/ipa/:sid", h.HeadAltSourcePackage)
 	g.Get("/:cdk/ipa/:sid", h.RedirectToAltSourcePackage)
 	g.Get("/:cdk", dau, h.GetAltSource)
 }
 
-func publicBaseURL(c *fiber.Ctx) string {
+func publicBaseURL(c fiber.Ctx) string {
 	if base := config.GConfig.Extra.PublicBaseURL; base != "" {
 		return strings.TrimRight(base, "/")
 	}
 	return c.BaseURL()
 }
 
-func (h *VersionHandler) GetAltSource(c *fiber.Ctx) error {
+func (h *VersionHandler) GetAltSource(c fiber.Ctx) error {
 	var (
 		rid = c.Params(ResourceKey)
 		ip  = c.IP()
@@ -46,7 +46,7 @@ func (h *VersionHandler) GetAltSource(c *fiber.Ctx) error {
 		return errs.ErrResourceInvalidChannel
 	}
 
-	source, err := h.altSourceLogic.GetSource(c.UserContext(), logic.AltSourceRequest{
+	source, err := h.altSourceLogic.GetSource(c.Context(), logic.AltSourceRequest{
 		ResourceID: rid,
 		CDK:        altSourceCDK(c),
 		Channel:    channel,
@@ -65,7 +65,7 @@ func (h *VersionHandler) GetAltSource(c *fiber.Ctx) error {
 }
 
 // altSourceCDK unescapes the cdk, which the links of the source escape.
-func altSourceCDK(c *fiber.Ctx) string {
+func altSourceCDK(c fiber.Ctx) string {
 	cdk := c.Params("cdk")
 	if unescaped, err := url.PathUnescape(cdk); err == nil {
 		return unescaped
@@ -73,12 +73,9 @@ func altSourceCDK(c *fiber.Ctx) string {
 	return cdk
 }
 
-func altSourcePackageID(c *fiber.Ctx) int {
-	sid, err := c.ParamsInt("sid")
-	if err != nil || sid <= 0 {
-		return 0
-	}
-	return sid
+func altSourcePackageID(c fiber.Ctx) int {
+	// 0 when it is no number
+	return max(fiber.Params[int](c, "sid"), 0)
 }
 
 // altSourceNotFound answers like an expired download key.
@@ -89,7 +86,7 @@ func altSourceNotFound(err error) error {
 	return err
 }
 
-func (h *VersionHandler) RedirectToAltSourcePackage(c *fiber.Ctx) error {
+func (h *VersionHandler) RedirectToAltSourcePackage(c fiber.Ctx) error {
 	var (
 		rid = c.Params(ResourceKey)
 		sid = altSourcePackageID(c)
@@ -97,7 +94,7 @@ func (h *VersionHandler) RedirectToAltSourcePackage(c *fiber.Ctx) error {
 	if sid == 0 {
 		return errResourceNotFound
 	}
-	url, err := h.altSourceLogic.GetDownloadLocation(c.UserContext(), logic.AltSourceDownloadRequest{
+	url, err := h.altSourceLogic.GetDownloadLocation(c.Context(), logic.AltSourceDownloadRequest{
 		ResourceID: rid,
 		CDK:        altSourceCDK(c),
 		StorageID:  sid,
@@ -111,15 +108,15 @@ func (h *VersionHandler) RedirectToAltSourcePackage(c *fiber.Ctx) error {
 		zap.String("rid", rid),
 		zap.Int("storage id", sid),
 	)
-	return c.Redirect(url)
+	return c.Redirect().Status(fiber.StatusFound).To(url)
 }
 
-func (h *VersionHandler) HeadAltSourcePackage(c *fiber.Ctx) error {
+func (h *VersionHandler) HeadAltSourcePackage(c fiber.Ctx) error {
 	sid := altSourcePackageID(c)
 	if sid == 0 {
 		return errResourceNotFound
 	}
-	headers, err := h.altSourceLogic.GetDownloadHeaders(c.UserContext(), c.Params(ResourceKey), sid)
+	headers, err := h.altSourceLogic.GetDownloadHeaders(c.Context(), c.Params(ResourceKey), sid)
 	if err != nil {
 		return altSourceNotFound(err)
 	}
@@ -129,18 +126,18 @@ func (h *VersionHandler) HeadAltSourcePackage(c *fiber.Ctx) error {
 	return nil
 }
 
-func (h *VersionHandler) GetAltSourceIcon(c *fiber.Ctx) error {
+func (h *VersionHandler) GetAltSourceIcon(c fiber.Ctx) error {
 	sid := altSourcePackageID(c)
 	if sid == 0 {
 		return errResourceNotFound
 	}
-	icon, err := h.altSourceLogic.GetIcon(c.UserContext(), c.Params(ResourceKey), sid)
+	icon, err := h.altSourceLogic.GetIcon(c.Context(), c.Params(ResourceKey), sid)
 	if err != nil {
 		return altSourceNotFound(err)
 	}
 	if icon == nil {
 		if u := config.GConfig.Extra.AltSourceDefaultIconURL; u != "" {
-			return c.Redirect(u)
+			return c.Redirect().Status(fiber.StatusFound).To(u)
 		}
 		return errResourceNotFound
 	}
