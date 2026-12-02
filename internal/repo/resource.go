@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"time"
 
 	"github.com/MirrorChyan/resource-backend/internal/ent"
 	"github.com/MirrorChyan/resource-backend/internal/ent/resource"
@@ -17,11 +18,29 @@ func NewResource(db *Repo) *Resource {
 	}
 }
 
-func (r *Resource) FindUpdateTypeById(ctx context.Context, id string) (*ent.Resource, error) {
+// FindServingInfoById returns what serving the resource needs: its update type and
+// whether it is banned.
+func (r *Resource) FindServingInfoById(ctx context.Context, id string) (*ent.Resource, error) {
 	return r.db.Resource.Query().
-		Select(resource.FieldUpdateType).
+		Select(resource.FieldUpdateType, resource.FieldBannedAt).
 		Where(resource.ID(id)).
 		First(ctx)
+}
+
+// SetBan bans the resource from at, for reason.
+func (r *Resource) SetBan(ctx context.Context, id string, at time.Time, reason string) (*ent.Resource, error) {
+	return r.db.Resource.UpdateOneID(id).
+		SetBannedAt(at).
+		SetBanReason(reason).
+		Save(ctx)
+}
+
+// ClearBan lifts the ban of the resource.
+func (r *Resource) ClearBan(ctx context.Context, id string) (*ent.Resource, error) {
+	return r.db.Resource.UpdateOneID(id).
+		ClearBannedAt().
+		SetBanReason("").
+		Save(ctx)
 }
 
 func (r *Resource) CreateResource(ctx context.Context, resID, name, description, updateType string) (*ent.Resource, error) {

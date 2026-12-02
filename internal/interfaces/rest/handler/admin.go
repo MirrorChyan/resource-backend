@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"strings"
+
 	"github.com/MirrorChyan/resource-backend/internal/ent"
 	"github.com/MirrorChyan/resource-backend/internal/logic"
 	. "github.com/MirrorChyan/resource-backend/internal/logic/misc"
@@ -49,6 +51,8 @@ func (h *AdminHandler) Register(r fiber.Router) {
 	g.Get("/:rid/platforms", h.ListPlatformUpdateTypes)
 	g.Put("/:rid/platforms", h.SetPlatformUpdateType)
 	g.Delete("/:rid/platforms", h.DeletePlatformUpdateType)
+	g.Put("/:rid/ban", h.BanResource)
+	g.Delete("/:rid/ban", h.UnbanResource)
 }
 
 func normalizePage(page, size int) (int, int) {
@@ -214,6 +218,40 @@ func (h *AdminHandler) DeletePlatformUpdateType(c *fiber.Ctx) error {
 	return c.JSON(response.Success(change))
 }
 
+// BanResource bans a resource: it is served as if it did not exist until it is unbanned.
+func (h *AdminHandler) BanResource(c *fiber.Ctx) error {
+	var req BanResourceRequest
+	if err := validator.ValidateBody(c, &req); err != nil {
+		return err
+	}
+	reason := strings.TrimSpace(req.Reason)
+
+	change, err := h.resourceLogic.Ban(c.UserContext(), c.Params(ResourceKey), reason)
+	if err != nil {
+		return err
+	}
+	h.logger.Info("resource banned",
+		zap.String("resource id", change.ID),
+		zap.String("reason", reason),
+		zap.Bool("was banned", change.Before.Banned),
+	)
+	return c.JSON(response.Success(change))
+}
+
+// UnbanResource lifts the ban of a resource.
+func (h *AdminHandler) UnbanResource(c *fiber.Ctx) error {
+	change, err := h.resourceLogic.Unban(c.UserContext(), c.Params(ResourceKey))
+	if err != nil {
+		return err
+	}
+	h.logger.Info("resource unbanned",
+		zap.String("resource id", change.ID),
+		zap.String("reason was", change.Before.Reason),
+		zap.Bool("was banned", change.Before.Banned),
+	)
+	return c.JSON(response.Success(change))
+}
+
 func (h *AdminHandler) logPlatformUpdateTypeChange(rid string, change *PlatformUpdateTypeChangeData) {
 	h.logger.Info("platform update type changed",
 		zap.String("resource id", rid),
@@ -232,5 +270,7 @@ func toResourceItem(r *ent.Resource, platformOverrides int) ResourceItem {
 		UpdateType:            r.UpdateType,
 		CreatedAt:             r.CreatedAt,
 		PlatformOverrideCount: platformOverrides,
+		BannedAt:              r.BannedAt,
+		BanReason:             r.BanReason,
 	}
 }

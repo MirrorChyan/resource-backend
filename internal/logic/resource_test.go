@@ -75,7 +75,7 @@ func TestResolveUpdateTypeFallsBackToResource(t *testing.T) {
 func TestResolveUpdateTypeOfUnknownResource(t *testing.T) {
 	l, _, _ := newResourceTestLogic(t)
 	_, err := l.ResolveUpdateType(context.Background(), "missing", "", "")
-	require.True(t, ent.IsNotFound(err))
+	require.Equal(t, errs.ErrResourceNotFound, err)
 }
 
 // A change shows on this instance at once and asks the other instances to drop the

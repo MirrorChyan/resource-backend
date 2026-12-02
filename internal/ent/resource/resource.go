@@ -22,6 +22,10 @@ const (
 	FieldCreatedAt = "created_at"
 	// FieldUpdateType holds the string denoting the update_type field in the database.
 	FieldUpdateType = "update_type"
+	// FieldBannedAt holds the string denoting the banned_at field in the database.
+	FieldBannedAt = "banned_at"
+	// FieldBanReason holds the string denoting the ban_reason field in the database.
+	FieldBanReason = "ban_reason"
 	// EdgeVersions holds the string denoting the versions edge name in mutations.
 	EdgeVersions = "versions"
 	// EdgePlatformConfigs holds the string denoting the platform_configs edge name in mutations.
@@ -51,6 +55,8 @@ var Columns = []string{
 	FieldDescription,
 	FieldCreatedAt,
 	FieldUpdateType,
+	FieldBannedAt,
+	FieldBanReason,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -70,6 +76,8 @@ var (
 	DefaultCreatedAt func() time.Time
 	// DefaultUpdateType holds the default value on creation for the "update_type" field.
 	DefaultUpdateType string
+	// DefaultBanReason holds the default value on creation for the "ban_reason" field.
+	DefaultBanReason string
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(string) error
 )
@@ -100,6 +108,16 @@ func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByUpdateType orders the results by the update_type field.
 func ByUpdateType(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldUpdateType, opts...).ToFunc()
+}
+
+// ByBannedAt orders the results by the banned_at field.
+func ByBannedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBannedAt, opts...).ToFunc()
+}
+
+// ByBanReason orders the results by the ban_reason field.
+func ByBanReason(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBanReason, opts...).ToFunc()
 }
 
 // ByVersionsCount orders the results by versions count.

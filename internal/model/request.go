@@ -68,3 +68,9 @@ type SetPlatformUpdateTypeRequest struct {
 	Arch       *string `json:"arch" validate:"required"`
 	UpdateType string  `json:"update_type" validate:"required,oneof=full incremental pack"`
 }
+
+// BanResourceRequest is the body of the admin endpoint that bans a resource; the reason
+// may be left empty.
+type BanResourceRequest struct {
+	Reason string `json:"reason" validate:"max=200"`
+}

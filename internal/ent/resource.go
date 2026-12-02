@@ -25,6 +25,10 @@ type Resource struct {
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// UpdateType holds the value of the "update_type" field.
 	UpdateType string `json:"update_type,omitempty"`
+	// BannedAt holds the value of the "banned_at" field.
+	BannedAt *time.Time `json:"banned_at,omitempty"`
+	// BanReason holds the value of the "ban_reason" field.
+	BanReason string `json:"ban_reason,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the ResourceQuery when eager-loading is set.
 	Edges        ResourceEdges `json:"edges"`
@@ -65,9 +69,9 @@ func (*Resource) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case resource.FieldID, resource.FieldName, resource.FieldDescription, resource.FieldUpdateType:
+		case resource.FieldID, resource.FieldName, resource.FieldDescription, resource.FieldUpdateType, resource.FieldBanReason:
 			values[i] = new(sql.NullString)
-		case resource.FieldCreatedAt:
+		case resource.FieldCreatedAt, resource.FieldBannedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -113,6 +117,19 @@ func (_m *Resource) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field update_type", values[i])
 			} else if value.Valid {
 				_m.UpdateType = value.String
+			}
+		case resource.FieldBannedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field banned_at", values[i])
+			} else if value.Valid {
+				_m.BannedAt = new(time.Time)
+				*_m.BannedAt = value.Time
+			}
+		case resource.FieldBanReason:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field ban_reason", values[i])
+			} else if value.Valid {
+				_m.BanReason = value.String
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -171,6 +188,14 @@ func (_m *Resource) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("update_type=")
 	builder.WriteString(_m.UpdateType)
+	builder.WriteString(", ")
+	if v := _m.BannedAt; v != nil {
+		builder.WriteString("banned_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("ban_reason=")
+	builder.WriteString(_m.BanReason)
 	builder.WriteByte(')')
 	return builder.String()
 }

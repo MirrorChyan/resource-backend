@@ -151,3 +151,73 @@ func TestAdminPlatformUpdateTypeRejectsBadInput(t *testing.T) {
 		})
 	}
 }
+
+func TestAdminBanResource(t *testing.T) {
+	app := newAdminTestApp(t)
+
+	status, ban := doAdminRequest[model.ResourceBanChangeData](t, app, http.MethodPut,
+		"/admin/resources/res/ban", `{"reason":"  abuse  "}`)
+	require.Equal(t, http.StatusOK, status)
+	require.Equal(t, "res", ban.Data.ID)
+	require.False(t, ban.Data.Before.Banned)
+	require.True(t, ban.Data.After.Banned)
+	require.NotNil(t, ban.Data.After.BannedAt)
+	require.Equal(t, "abuse", ban.Data.After.Reason)
+
+	status, detail := doAdminRequest[model.ResourceDetailData](t, app, http.MethodGet, "/admin/resources/res", "")
+	require.Equal(t, http.StatusOK, status)
+	require.NotNil(t, detail.Data.BannedAt)
+	require.Equal(t, "abuse", detail.Data.BanReason)
+
+	status, page := doAdminRequest[struct {
+		List []model.ResourceItem `json:"list"`
+	}](t, app, http.MethodGet, "/admin/resources", "")
+	require.Equal(t, http.StatusOK, status)
+	require.Len(t, page.Data.List, 1)
+	require.NotNil(t, page.Data.List[0].BannedAt)
+
+	status, unban := doAdminRequest[model.ResourceBanChangeData](t, app, http.MethodDelete, "/admin/resources/res/ban", "")
+	require.Equal(t, http.StatusOK, status)
+	require.True(t, unban.Data.Before.Banned)
+	require.False(t, unban.Data.After.Banned)
+
+	status, detail = doAdminRequest[model.ResourceDetailData](t, app, http.MethodGet, "/admin/resources/res", "")
+	require.Equal(t, http.StatusOK, status)
+	require.Nil(t, detail.Data.BannedAt)
+	require.Empty(t, detail.Data.BanReason)
+
+	// the reason may be left out or blank
+	for _, body := range []string{`{}`, `{"reason":"   "}`} {
+		status, ban = doAdminRequest[model.ResourceBanChangeData](t, app, http.MethodPut, "/admin/resources/res/ban", body)
+		require.Equal(t, http.StatusOK, status, body)
+		require.True(t, ban.Data.After.Banned, body)
+		require.Empty(t, ban.Data.After.Reason, body)
+	}
+}
+
+func TestAdminBanResourceRejectsBadInput(t *testing.T) {
+	app := newAdminTestApp(t)
+
+	for _, c := range []struct {
+		name, method, target, body string
+		status, code               int
+	}{
+		{"reason too long", http.MethodPut, "/admin/resources/res/ban",
+			`{"reason":"` + strings.Repeat("长", 201) + `"}`, http.StatusBadRequest, errs.BizCodeInvalidParams},
+		{"unknown resource", http.MethodPut, "/admin/resources/missing/ban", `{"reason":"abuse"}`,
+			http.StatusNotFound, errs.BizCodeResourceNotFound},
+		{"unban unknown resource", http.MethodDelete, "/admin/resources/missing/ban", "",
+			http.StatusNotFound, errs.BizCodeResourceNotFound},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			status, resp := doAdminRequest[any](t, app, c.method, c.target, c.body)
+			require.Equal(t, c.status, status)
+			require.Equal(t, c.code, resp.Code)
+		})
+	}
+
+	// a 200-character reason is accepted
+	status, _ := doAdminRequest[any](t, app, http.MethodPut, "/admin/resources/res/ban",
+		`{"reason":"`+strings.Repeat("长", 200)+`"}`)
+	require.Equal(t, http.StatusOK, status)
+}
