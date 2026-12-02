@@ -223,7 +223,7 @@ func (l *ResourceLogic) Ban(ctx context.Context, id, reason string) (*ResourceBa
 	if err != nil {
 		return nil, err
 	}
-	l.evictServingInfo()
+	l.evictServingInfo(res.ID)
 	return &ResourceBanChangeData{ID: res.ID, Before: banState(res), After: banState(updated)}, nil
 }
 
@@ -238,15 +238,16 @@ func (l *ResourceLogic) Unban(ctx context.Context, id string) (*ResourceBanChang
 		if updated, err = l.resourceRepo.ClearBan(ctx, res.ID); err != nil {
 			return nil, err
 		}
-		l.evictServingInfo()
+		l.evictServingInfo(res.ID)
 	}
 	return &ResourceBanChangeData{ID: res.ID, Before: banState(res), After: banState(updated)}, nil
 }
 
-// evictServingInfo drops the cached update types and bans of all resources: they are
-// cached by the id as requested, so a resource may be cached under several spellings.
-func (l *ResourceLogic) evictServingInfo() {
-	l.cg.ResourceInfoCache.EvictAll()
+// evictServingInfo drops the cached update type and ban of the resource. The cache is
+// keyed by the id as requested; ids compare exactly (utf8mb4_bin), so the stored id is
+// the only key a resource is cached under.
+func (l *ResourceLogic) evictServingInfo(id string) {
+	l.cg.ResourceInfoCache.Delete(l.cg.GetCacheKey(id))
 }
 
 func banState(r *ent.Resource) ResourceBanState {

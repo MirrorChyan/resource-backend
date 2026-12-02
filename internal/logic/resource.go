@@ -82,9 +82,7 @@ func (l *ResourceLogic) findUpdateTypeById(ctx context.Context, id string) (type
 	return types.Update(res.UpdateType), nil
 }
 
-// IsBanned reports whether the resource is banned; one that does not exist is not. The
-// database matches the id, so every spelling of it the database takes for the resource
-// is banned with it.
+// IsBanned reports whether the resource is banned; one that does not exist is not.
 func (l *ResourceLogic) IsBanned(ctx context.Context, id string) (bool, error) {
 	res, err := l.servingInfo(ctx, id)
 	if err != nil {
@@ -214,7 +212,7 @@ func (l *ResourceLogic) Create(ctx context.Context, param CreateResourceParam) (
 		return nil, err
 	}
 	// the id may be cached as one that does not exist
-	l.evictServingInfo()
+	l.evictServingInfo(res.ID)
 	return res, nil
 }
 

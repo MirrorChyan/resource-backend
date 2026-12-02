@@ -185,6 +185,14 @@ func TestAdminBanResource(t *testing.T) {
 	require.Equal(t, http.StatusOK, status)
 	require.Nil(t, detail.Data.BannedAt)
 	require.Empty(t, detail.Data.BanReason)
+
+	// the reason may be left out or blank
+	for _, body := range []string{`{}`, `{"reason":"   "}`} {
+		status, ban = doAdminRequest[model.ResourceBanChangeData](t, app, http.MethodPut, "/admin/resources/res/ban", body)
+		require.Equal(t, http.StatusOK, status, body)
+		require.True(t, ban.Data.After.Banned, body)
+		require.Empty(t, ban.Data.After.Reason, body)
+	}
 }
 
 func TestAdminBanResourceRejectsBadInput(t *testing.T) {
@@ -194,10 +202,6 @@ func TestAdminBanResourceRejectsBadInput(t *testing.T) {
 		name, method, target, body string
 		status, code               int
 	}{
-		{"missing reason", http.MethodPut, "/admin/resources/res/ban", `{}`,
-			http.StatusBadRequest, errs.BizCodeInvalidParams},
-		{"blank reason", http.MethodPut, "/admin/resources/res/ban", `{"reason":"   "}`,
-			http.StatusBadRequest, errs.BizCodeInvalidParams},
 		{"reason too long", http.MethodPut, "/admin/resources/res/ban",
 			`{"reason":"` + strings.Repeat("长", 201) + `"}`, http.StatusBadRequest, errs.BizCodeInvalidParams},
 		{"unknown resource", http.MethodPut, "/admin/resources/missing/ban", `{"reason":"abuse"}`,

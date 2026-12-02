@@ -225,9 +225,6 @@ func (h *AdminHandler) BanResource(c *fiber.Ctx) error {
 		return err
 	}
 	reason := strings.TrimSpace(req.Reason)
-	if reason == "" {
-		return errs.ErrInvalidParams
-	}
 
 	change, err := h.resourceLogic.Ban(c.UserContext(), c.Params(ResourceKey), reason)
 	if err != nil {
