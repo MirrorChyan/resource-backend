@@ -391,7 +391,7 @@ func (h *VersionHandler) GetLatest(c *fiber.Ctx) error {
 		channel        = param.Channel
 	)
 
-	latest, err := h.versionLogic.GetMultiLatestVersionInfo(resourceId, system, arch, channel)
+	latest, err := h.versionLogic.GetMultiLatestVersionInfo(ctx, resourceId, system, arch, channel)
 	if err != nil {
 		return err
 	}
@@ -536,10 +536,11 @@ var (
 )
 
 // doPrepareVersionMetaUpdate runs the prelude shared by UpdateReleaseNote and
-// UpdateCustomData: the resource existence check and the request body parse.
+// UpdateCustomData: the resource existence check and the request body parse. A banned
+// resource is reported as not found.
 func (h *VersionHandler) doPrepareVersionMetaUpdate(c *fiber.Ctx, resourceId string) (*UpdateVersionMetaRequest, error) {
 
-	resExist, err := h.resourceLogic.Exists(c.UserContext(), resourceId)
+	resExist, err := h.resourceLogic.Available(c.UserContext(), resourceId)
 	switch {
 	case err != nil:
 		h.logger.Error("Failed to check if resource exists",

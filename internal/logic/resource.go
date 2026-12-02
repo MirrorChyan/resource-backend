@@ -12,9 +12,17 @@ import (
 
 	"github.com/MirrorChyan/resource-backend/internal/ent"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 )
+
+// bannedRequests counts the requests refused because their resource is banned.
+var bannedRequests = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "resource_banned_requests_total",
+	Help: "Requests refused because their resource is banned.",
+}, []string{"resource"})
 
 type ResourceLogic struct {
 	logger       *zap.Logger
@@ -43,17 +51,59 @@ func NewResourceLogic(
 	}
 }
 
+// servingInfo returns the update type and the ban of the resource, nil when it does not
+// exist. It is cached by the id as requested, a resource that does not exist included,
+// so that requests for one do not reach the database each time.
+func (l *ResourceLogic) servingInfo(ctx context.Context, id string) (*ent.Resource, error) {
+	key := l.cg.GetCacheKey(id)
+	val, err := l.cg.ResourceInfoCache.ComputeIfAbsent(key, func() (*ent.Resource, error) {
+		res, err := l.resourceRepo.FindServingInfoById(ctx, id)
+		if ent.IsNotFound(err) {
+			return nil, nil
+		}
+		return res, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return *val, nil
+}
+
 // findUpdateTypeById returns the resource's own update type; serving paths resolve the
 // platform's through ResolveUpdateType instead.
 func (l *ResourceLogic) findUpdateTypeById(ctx context.Context, id string) (types.Update, error) {
-	key := l.cg.GetCacheKey(id)
-	val, err := l.cg.ResourceInfoCache.ComputeIfAbsent(key, func() (*ent.Resource, error) {
-		return l.resourceRepo.FindUpdateTypeById(ctx, id)
-	})
+	res, err := l.servingInfo(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	return types.Update((*val).UpdateType), err
+	if res == nil {
+		return "", errs.ErrResourceNotFound
+	}
+	return types.Update(res.UpdateType), nil
+}
+
+// IsBanned reports whether the resource is banned; one that does not exist is not. The
+// database matches the id, so every spelling of it the database takes for the resource
+// is banned with it.
+func (l *ResourceLogic) IsBanned(ctx context.Context, id string) (bool, error) {
+	res, err := l.servingInfo(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if res == nil || res.BannedAt == nil {
+		return false, nil
+	}
+	bannedRequests.WithLabelValues(res.ID).Inc()
+	return true, nil
+}
+
+// Available reports whether the resource exists and is not banned: whether it is served.
+func (l *ResourceLogic) Available(ctx context.Context, id string) (bool, error) {
+	banned, err := l.IsBanned(ctx, id)
+	if err != nil || banned {
+		return false, err
+	}
+	return l.Exists(ctx, id)
 }
 
 // ResolveUpdateType returns the update type of the platform: its own when it has one,
@@ -155,11 +205,17 @@ func (l *ResourceLogic) Create(ctx context.Context, param CreateResourceParam) (
 		return nil, errs.ErrResourceIDAlreadyExists
 	}
 
-	return l.resourceRepo.CreateResource(ctx,
+	res, err := l.resourceRepo.CreateResource(ctx,
 		param.ID,
 		param.Name, param.Description,
 		param.UpdateType,
 	)
+	if err != nil {
+		return nil, err
+	}
+	// the id may be cached as one that does not exist
+	l.evictServingInfo()
+	return res, nil
 }
 
 func (l *ResourceLogic) Exists(ctx context.Context, id string) (bool, error) {

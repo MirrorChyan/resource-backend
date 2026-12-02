@@ -30,6 +30,10 @@ func init() {
 	resourceDescUpdateType := resourceFields[4].Descriptor()
 	// resource.DefaultUpdateType holds the default value on creation for the update_type field.
 	resource.DefaultUpdateType = resourceDescUpdateType.Default.(string)
+	// resourceDescBanReason is the schema descriptor for ban_reason field.
+	resourceDescBanReason := resourceFields[6].Descriptor()
+	// resource.DefaultBanReason holds the default value on creation for the ban_reason field.
+	resource.DefaultBanReason = resourceDescBanReason.Default.(string)
 	// resourceDescID is the schema descriptor for id field.
 	resourceDescID := resourceFields[0].Descriptor()
 	// resource.IDValidator is a validator for the "id" field. It is called by the builders before save.

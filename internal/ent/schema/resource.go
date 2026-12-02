@@ -28,6 +28,12 @@ func (Resource) Fields() []ent.Field {
 			Default(time.Now),
 		field.String("update_type").
 			Default(types.UpdateIncremental.String()),
+		// banned_at is set while the resource is banned: it is served as if it did not exist
+		field.Time("banned_at").
+			Optional().
+			Nillable(),
+		field.String("ban_reason").
+			Default(""),
 	}
 }
 

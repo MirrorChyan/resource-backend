@@ -168,9 +168,9 @@ func (l *VersionLogic) CreatePreSignedUrl(ctx context.Context, param CreateVersi
 		filename    = param.Filename
 	)
 
-	if exists, err := l.resourceLogic.Exists(ctx, resourceId); err != nil {
+	if ok, err := l.resourceLogic.Available(ctx, resourceId); err != nil {
 		return nil, err
-	} else if !exists {
+	} else if !ok {
 		return nil, errs.ErrResourceNotFound
 	}
 
@@ -313,6 +313,11 @@ func (l *VersionLogic) ProcessCreateVersionCallback(ctx context.Context, param C
 		channel     = param.Channel
 		key         = param.Key
 	)
+	if banned, err := l.resourceLogic.IsBanned(ctx, resourceId); err != nil {
+		return "", err
+	} else if banned {
+		return "", errs.ErrResourceNotFound
+	}
 	ver, err := l.versionRepo.GetVersionByName(ctx, resourceId, versionName)
 	if err != nil {
 		return "", err
@@ -957,7 +962,15 @@ func (l *VersionLogic) doStoreIncrementalPackage(ctx context.Context, param Patc
 	return nil
 }
 
-func (l *VersionLogic) GetMultiLatestVersionInfo(resourceId, os, arch, channel string) (*LatestVersionInfo, error) {
+// GetMultiLatestVersionInfo returns the latest version of the platform in the channel; a
+// banned resource has none, as if it did not exist.
+func (l *VersionLogic) GetMultiLatestVersionInfo(ctx context.Context, resourceId, os, arch, channel string) (*LatestVersionInfo, error) {
+	if banned, err := l.resourceLogic.IsBanned(ctx, resourceId); err != nil {
+		return nil, err
+	} else if banned {
+		return nil, errs.ErrResourceNotFound
+	}
+
 	var (
 		key = l.cacheGroup.GetCacheKey(resourceId, os, arch, channel)
 	)
@@ -1094,6 +1107,22 @@ func (l *VersionLogic) cleanTwiceStoragePath(p string) string {
 	return strings.ReplaceAll(rel, string(os.PathSeparator), "/")
 }
 
+// errBannedDownload refuses a download key of a resource banned since the key was issued.
+// It wraps redis.Nil to be answered like a key that has expired.
+var errBannedDownload = fmt.Errorf("resource banned: %w", redis.Nil)
+
+// checkNotBanned refuses the download of a banned resource.
+func (l *VersionLogic) checkNotBanned(ctx context.Context, resourceId string) error {
+	banned, err := l.resourceLogic.IsBanned(ctx, resourceId)
+	if err != nil {
+		return err
+	}
+	if banned {
+		return errBannedDownload
+	}
+	return nil
+}
+
 func (l *VersionLogic) GetDistributeURL(info *DistributeInfo) (string, error) {
 	// 可以改成无状态的
 	var (
@@ -1133,6 +1162,9 @@ func (l *VersionLogic) GetDistributeLocation(ctx context.Context, rk string) (st
 	info := &DistributeInfo{}
 	err = sonic.UnmarshalString(val, info)
 	if err != nil {
+		return "", err
+	}
+	if err := l.checkNotBanned(ctx, info.Resource); err != nil {
 		return "", err
 	}
 
@@ -1220,6 +1252,9 @@ func (l *VersionLogic) GetDownloadInfo(ctx context.Context, rk string) (map[stri
 	info := &DistributeInfo{}
 	err = sonic.UnmarshalString(val, info)
 	if err != nil {
+		return nil, err
+	}
+	if err := l.checkNotBanned(ctx, info.Resource); err != nil {
 		return nil, err
 	}
 	var contentType = fiber.MIMEOctetStream

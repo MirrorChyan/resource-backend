@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"time"
 
 	"github.com/MirrorChyan/resource-backend/internal/cache"
 	"github.com/MirrorChyan/resource-backend/internal/ent"
@@ -205,6 +206,51 @@ func (l *ResourceLogic) evictPlatformUpdateTypes(ctx context.Context, id string)
 			zap.Error(err),
 		)
 	}
+}
+
+// Ban bans the resource: it is served as if it did not exist until the ban is lifted. A
+// banned resource keeps the time it was banned at and takes the new reason.
+func (l *ResourceLogic) Ban(ctx context.Context, id, reason string) (*ResourceBanChangeData, error) {
+	res, err := l.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	at := time.Now()
+	if res.BannedAt != nil {
+		at = *res.BannedAt
+	}
+	updated, err := l.resourceRepo.SetBan(ctx, res.ID, at, reason)
+	if err != nil {
+		return nil, err
+	}
+	l.evictServingInfo()
+	return &ResourceBanChangeData{ID: res.ID, Before: banState(res), After: banState(updated)}, nil
+}
+
+// Unban lifts the ban of the resource; a resource that is not banned is left as is.
+func (l *ResourceLogic) Unban(ctx context.Context, id string) (*ResourceBanChangeData, error) {
+	res, err := l.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	updated := res
+	if res.BannedAt != nil {
+		if updated, err = l.resourceRepo.ClearBan(ctx, res.ID); err != nil {
+			return nil, err
+		}
+		l.evictServingInfo()
+	}
+	return &ResourceBanChangeData{ID: res.ID, Before: banState(res), After: banState(updated)}, nil
+}
+
+// evictServingInfo drops the cached update types and bans of all resources: they are
+// cached by the id as requested, so a resource may be cached under several spellings.
+func (l *ResourceLogic) evictServingInfo() {
+	l.cg.ResourceInfoCache.EvictAll()
+}
+
+func banState(r *ent.Resource) ResourceBanState {
+	return ResourceBanState{Banned: r.BannedAt != nil, BannedAt: r.BannedAt, Reason: r.BanReason}
 }
 
 func (l *VersionLogic) ListByResource(ctx context.Context, resID string, offset, limit int, channel string) ([]*ent.Version, int, error) {

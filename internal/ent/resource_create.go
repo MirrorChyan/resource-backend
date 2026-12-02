@@ -62,6 +62,34 @@ func (_c *ResourceCreate) SetNillableUpdateType(v *string) *ResourceCreate {
 	return _c
 }
 
+// SetBannedAt sets the "banned_at" field.
+func (_c *ResourceCreate) SetBannedAt(v time.Time) *ResourceCreate {
+	_c.mutation.SetBannedAt(v)
+	return _c
+}
+
+// SetNillableBannedAt sets the "banned_at" field if the given value is not nil.
+func (_c *ResourceCreate) SetNillableBannedAt(v *time.Time) *ResourceCreate {
+	if v != nil {
+		_c.SetBannedAt(*v)
+	}
+	return _c
+}
+
+// SetBanReason sets the "ban_reason" field.
+func (_c *ResourceCreate) SetBanReason(v string) *ResourceCreate {
+	_c.mutation.SetBanReason(v)
+	return _c
+}
+
+// SetNillableBanReason sets the "ban_reason" field if the given value is not nil.
+func (_c *ResourceCreate) SetNillableBanReason(v *string) *ResourceCreate {
+	if v != nil {
+		_c.SetBanReason(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *ResourceCreate) SetID(v string) *ResourceCreate {
 	_c.mutation.SetID(v)
@@ -141,6 +169,10 @@ func (_c *ResourceCreate) defaults() {
 		v := resource.DefaultUpdateType
 		_c.mutation.SetUpdateType(v)
 	}
+	if _, ok := _c.mutation.BanReason(); !ok {
+		v := resource.DefaultBanReason
+		_c.mutation.SetBanReason(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -161,6 +193,9 @@ func (_c *ResourceCreate) check() error {
 	}
 	if _, ok := _c.mutation.UpdateType(); !ok {
 		return &ValidationError{Name: "update_type", err: errors.New(`ent: missing required field "Resource.update_type"`)}
+	}
+	if _, ok := _c.mutation.BanReason(); !ok {
+		return &ValidationError{Name: "ban_reason", err: errors.New(`ent: missing required field "Resource.ban_reason"`)}
 	}
 	if v, ok := _c.mutation.ID(); ok {
 		if err := resource.IDValidator(v); err != nil {
@@ -217,6 +252,14 @@ func (_c *ResourceCreate) createSpec() (*Resource, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.UpdateType(); ok {
 		_spec.SetField(resource.FieldUpdateType, field.TypeString, value)
 		_node.UpdateType = value
+	}
+	if value, ok := _c.mutation.BannedAt(); ok {
+		_spec.SetField(resource.FieldBannedAt, field.TypeTime, value)
+		_node.BannedAt = &value
+	}
+	if value, ok := _c.mutation.BanReason(); ok {
+		_spec.SetField(resource.FieldBanReason, field.TypeString, value)
+		_node.BanReason = value
 	}
 	if nodes := _c.mutation.VersionsIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

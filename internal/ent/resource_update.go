@@ -86,6 +86,40 @@ func (_u *ResourceUpdate) SetNillableUpdateType(v *string) *ResourceUpdate {
 	return _u
 }
 
+// SetBannedAt sets the "banned_at" field.
+func (_u *ResourceUpdate) SetBannedAt(v time.Time) *ResourceUpdate {
+	_u.mutation.SetBannedAt(v)
+	return _u
+}
+
+// SetNillableBannedAt sets the "banned_at" field if the given value is not nil.
+func (_u *ResourceUpdate) SetNillableBannedAt(v *time.Time) *ResourceUpdate {
+	if v != nil {
+		_u.SetBannedAt(*v)
+	}
+	return _u
+}
+
+// ClearBannedAt clears the value of the "banned_at" field.
+func (_u *ResourceUpdate) ClearBannedAt() *ResourceUpdate {
+	_u.mutation.ClearBannedAt()
+	return _u
+}
+
+// SetBanReason sets the "ban_reason" field.
+func (_u *ResourceUpdate) SetBanReason(v string) *ResourceUpdate {
+	_u.mutation.SetBanReason(v)
+	return _u
+}
+
+// SetNillableBanReason sets the "ban_reason" field if the given value is not nil.
+func (_u *ResourceUpdate) SetNillableBanReason(v *string) *ResourceUpdate {
+	if v != nil {
+		_u.SetBanReason(*v)
+	}
+	return _u
+}
+
 // AddVersionIDs adds the "versions" edge to the Version entity by IDs.
 func (_u *ResourceUpdate) AddVersionIDs(ids ...int) *ResourceUpdate {
 	_u.mutation.AddVersionIDs(ids...)
@@ -223,6 +257,15 @@ func (_u *ResourceUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.UpdateType(); ok {
 		_spec.SetField(resource.FieldUpdateType, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.BannedAt(); ok {
+		_spec.SetField(resource.FieldBannedAt, field.TypeTime, value)
+	}
+	if _u.mutation.BannedAtCleared() {
+		_spec.ClearField(resource.FieldBannedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.BanReason(); ok {
+		_spec.SetField(resource.FieldBanReason, field.TypeString, value)
 	}
 	if _u.mutation.VersionsCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -386,6 +429,40 @@ func (_u *ResourceUpdateOne) SetUpdateType(v string) *ResourceUpdateOne {
 func (_u *ResourceUpdateOne) SetNillableUpdateType(v *string) *ResourceUpdateOne {
 	if v != nil {
 		_u.SetUpdateType(*v)
+	}
+	return _u
+}
+
+// SetBannedAt sets the "banned_at" field.
+func (_u *ResourceUpdateOne) SetBannedAt(v time.Time) *ResourceUpdateOne {
+	_u.mutation.SetBannedAt(v)
+	return _u
+}
+
+// SetNillableBannedAt sets the "banned_at" field if the given value is not nil.
+func (_u *ResourceUpdateOne) SetNillableBannedAt(v *time.Time) *ResourceUpdateOne {
+	if v != nil {
+		_u.SetBannedAt(*v)
+	}
+	return _u
+}
+
+// ClearBannedAt clears the value of the "banned_at" field.
+func (_u *ResourceUpdateOne) ClearBannedAt() *ResourceUpdateOne {
+	_u.mutation.ClearBannedAt()
+	return _u
+}
+
+// SetBanReason sets the "ban_reason" field.
+func (_u *ResourceUpdateOne) SetBanReason(v string) *ResourceUpdateOne {
+	_u.mutation.SetBanReason(v)
+	return _u
+}
+
+// SetNillableBanReason sets the "ban_reason" field if the given value is not nil.
+func (_u *ResourceUpdateOne) SetNillableBanReason(v *string) *ResourceUpdateOne {
+	if v != nil {
+		_u.SetBanReason(*v)
 	}
 	return _u
 }
@@ -557,6 +634,15 @@ func (_u *ResourceUpdateOne) sqlSave(ctx context.Context) (_node *Resource, err 
 	}
 	if value, ok := _u.mutation.UpdateType(); ok {
 		_spec.SetField(resource.FieldUpdateType, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.BannedAt(); ok {
+		_spec.SetField(resource.FieldBannedAt, field.TypeTime, value)
+	}
+	if _u.mutation.BannedAtCleared() {
+		_spec.ClearField(resource.FieldBannedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.BanReason(); ok {
+		_spec.SetField(resource.FieldBanReason, field.TypeString, value)
 	}
 	if _u.mutation.VersionsCleared() {
 		edge := &sqlgraph.EdgeSpec{

@@ -45,6 +45,8 @@ type ResourceMutation struct {
 	description             *string
 	created_at              *time.Time
 	update_type             *string
+	banned_at               *time.Time
+	ban_reason              *string
 	clearedFields           map[string]struct{}
 	versions                map[int]struct{}
 	removedversions         map[int]struct{}
@@ -305,6 +307,91 @@ func (m *ResourceMutation) ResetUpdateType() {
 	m.update_type = nil
 }
 
+// SetBannedAt sets the "banned_at" field.
+func (m *ResourceMutation) SetBannedAt(t time.Time) {
+	m.banned_at = &t
+}
+
+// BannedAt returns the value of the "banned_at" field in the mutation.
+func (m *ResourceMutation) BannedAt() (r time.Time, exists bool) {
+	v := m.banned_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBannedAt returns the old "banned_at" field's value of the Resource entity.
+// If the Resource object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ResourceMutation) OldBannedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBannedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBannedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBannedAt: %w", err)
+	}
+	return oldValue.BannedAt, nil
+}
+
+// ClearBannedAt clears the value of the "banned_at" field.
+func (m *ResourceMutation) ClearBannedAt() {
+	m.banned_at = nil
+	m.clearedFields[resource.FieldBannedAt] = struct{}{}
+}
+
+// BannedAtCleared returns if the "banned_at" field was cleared in this mutation.
+func (m *ResourceMutation) BannedAtCleared() bool {
+	_, ok := m.clearedFields[resource.FieldBannedAt]
+	return ok
+}
+
+// ResetBannedAt resets all changes to the "banned_at" field.
+func (m *ResourceMutation) ResetBannedAt() {
+	m.banned_at = nil
+	delete(m.clearedFields, resource.FieldBannedAt)
+}
+
+// SetBanReason sets the "ban_reason" field.
+func (m *ResourceMutation) SetBanReason(s string) {
+	m.ban_reason = &s
+}
+
+// BanReason returns the value of the "ban_reason" field in the mutation.
+func (m *ResourceMutation) BanReason() (r string, exists bool) {
+	v := m.ban_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBanReason returns the old "ban_reason" field's value of the Resource entity.
+// If the Resource object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ResourceMutation) OldBanReason(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBanReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBanReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBanReason: %w", err)
+	}
+	return oldValue.BanReason, nil
+}
+
+// ResetBanReason resets all changes to the "ban_reason" field.
+func (m *ResourceMutation) ResetBanReason() {
+	m.ban_reason = nil
+}
+
 // AddVersionIDs adds the "versions" edge to the Version entity by ids.
 func (m *ResourceMutation) AddVersionIDs(ids ...int) {
 	if m.versions == nil {
@@ -447,7 +534,7 @@ func (m *ResourceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ResourceMutation) Fields() []string {
-	fields := make([]string, 0, 4)
+	fields := make([]string, 0, 6)
 	if m.name != nil {
 		fields = append(fields, resource.FieldName)
 	}
@@ -459,6 +546,12 @@ func (m *ResourceMutation) Fields() []string {
 	}
 	if m.update_type != nil {
 		fields = append(fields, resource.FieldUpdateType)
+	}
+	if m.banned_at != nil {
+		fields = append(fields, resource.FieldBannedAt)
+	}
+	if m.ban_reason != nil {
+		fields = append(fields, resource.FieldBanReason)
 	}
 	return fields
 }
@@ -476,6 +569,10 @@ func (m *ResourceMutation) Field(name string) (ent.Value, bool) {
 		return m.CreatedAt()
 	case resource.FieldUpdateType:
 		return m.UpdateType()
+	case resource.FieldBannedAt:
+		return m.BannedAt()
+	case resource.FieldBanReason:
+		return m.BanReason()
 	}
 	return nil, false
 }
@@ -493,6 +590,10 @@ func (m *ResourceMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldCreatedAt(ctx)
 	case resource.FieldUpdateType:
 		return m.OldUpdateType(ctx)
+	case resource.FieldBannedAt:
+		return m.OldBannedAt(ctx)
+	case resource.FieldBanReason:
+		return m.OldBanReason(ctx)
 	}
 	return nil, fmt.Errorf("unknown Resource field %s", name)
 }
@@ -530,6 +631,20 @@ func (m *ResourceMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetUpdateType(v)
 		return nil
+	case resource.FieldBannedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBannedAt(v)
+		return nil
+	case resource.FieldBanReason:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBanReason(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Resource field %s", name)
 }
@@ -559,7 +674,11 @@ func (m *ResourceMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *ResourceMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(resource.FieldBannedAt) {
+		fields = append(fields, resource.FieldBannedAt)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -572,6 +691,11 @@ func (m *ResourceMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *ResourceMutation) ClearField(name string) error {
+	switch name {
+	case resource.FieldBannedAt:
+		m.ClearBannedAt()
+		return nil
+	}
 	return fmt.Errorf("unknown Resource nullable field %s", name)
 }
 
@@ -590,6 +714,12 @@ func (m *ResourceMutation) ResetField(name string) error {
 		return nil
 	case resource.FieldUpdateType:
 		m.ResetUpdateType()
+		return nil
+	case resource.FieldBannedAt:
+		m.ResetBannedAt()
+		return nil
+	case resource.FieldBanReason:
+		m.ResetBanReason()
 		return nil
 	}
 	return fmt.Errorf("unknown Resource field %s", name)

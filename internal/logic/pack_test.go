@@ -154,7 +154,7 @@ func latestName(t *testing.T, l *VersionLogic) string {
 
 func latestNameIn(t *testing.T, l *VersionLogic, channel string) string {
 	t.Helper()
-	info, err := l.GetMultiLatestVersionInfo("res", "", "", channel)
+	info, err := l.GetMultiLatestVersionInfo(context.Background(), "res", "", "", channel)
 	require.NoError(t, err)
 	return info.VersionName
 }
@@ -340,7 +340,7 @@ func TestPackIncrementalAndRestoreAfterPurge(t *testing.T) {
 	require.Less(t, patch.FileSize, full.FileSize)
 
 	// both packages of a pack resource are served as pack
-	latest, err := l.GetMultiLatestVersionInfo("res", "", "", "stable")
+	latest, err := l.GetMultiLatestVersionInfo(ctx, "res", "", "", "stable")
 	require.NoError(t, err)
 	for _, current := range []string{"", n1} {
 		info, err := l.GetUpdateInfo(ctx, model.UpdateRequestParam{ResourceId: "res", CurrentVersionName: current, TargetVersionInfo: latest})

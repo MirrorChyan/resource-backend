@@ -57,6 +57,23 @@ type ResourceItem struct {
 	CreatedAt   time.Time `json:"created_at"`
 	// PlatformOverrideCount is the number of platforms that have their own update type
 	PlatformOverrideCount int `json:"platform_override_count"`
+	// BannedAt is when the resource was banned, absent when it is not
+	BannedAt  *time.Time `json:"banned_at,omitempty"`
+	BanReason string     `json:"ban_reason,omitempty"`
+}
+
+// ResourceBanState is whether a resource is banned, since when and why.
+type ResourceBanState struct {
+	Banned   bool       `json:"banned"`
+	BannedAt *time.Time `json:"banned_at,omitempty"`
+	Reason   string     `json:"ban_reason,omitempty"`
+}
+
+// ResourceBanChangeData is the ban of a resource before and after a ban or unban.
+type ResourceBanChangeData struct {
+	ID     string           `json:"id"`
+	Before ResourceBanState `json:"before"`
+	After  ResourceBanState `json:"after"`
 }
 
 // ResourceDetailData is the admin resource detail payload.
