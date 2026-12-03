@@ -29,6 +29,7 @@ import (
 	. "github.com/MirrorChyan/resource-backend/internal/model"
 	"github.com/MirrorChyan/resource-backend/internal/model/types"
 	"github.com/MirrorChyan/resource-backend/internal/oss"
+	"github.com/MirrorChyan/resource-backend/internal/pkg/archiver"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/filehash"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/fileops"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/patcher"
@@ -284,22 +285,33 @@ func (l *VersionLogic) doVerifyRequiredFileType(dest string) FileDetectResult {
 
 // doVerifyUploadFile checks that the uploaded file is in a format the update type serves,
 // and returns that format; a full update takes any file as it is.
-func (l *VersionLogic) doVerifyUploadFile(ut types.Update, source string) (types.FileType, bool) {
+func (l *VersionLogic) doVerifyUploadFile(ut types.Update, source string) (types.FileType, error) {
 	switch ut {
 	case types.UpdateIncremental:
 		val := l.doVerifyRequiredFileType(source)
 		if !val.Valid || val.FileType == types.Pack {
-			return "", false
+			return "", misc.NotAllowedFileTypeError
 		}
-		return val.FileType, true
+		// the task unpacks the zip: one it cannot is turned down here, as no retry of the
+		// task would help
+		if val.FileType == types.Zip {
+			if err := archiver.CheckZip(source); err != nil {
+				if archiver.IsBadZip(err) {
+					text := fmt.Sprintf("the zip cannot be unpacked, compress it with deflate: %v", err)
+					return "", errs.NewUnchecked(text, err)
+				}
+				return "", err
+			}
+		}
+		return val.FileType, nil
 	case types.UpdatePack:
 		val := l.doVerifyRequiredFileType(source)
 		if !val.Valid || val.FileType != types.Pack {
-			return "", false
+			return "", misc.NotAllowedFileTypeError
 		}
-		return types.Pack, true
+		return types.Pack, nil
 	default:
-		return "", true
+		return "", nil
 	}
 }
 
@@ -384,10 +396,10 @@ func (l *VersionLogic) ProcessCreateVersionCallback(ctx context.Context, param C
 		l.rdb.Del(ctx, mk, misc.StatusPollingKey(statusKey))
 	}
 
-	fileType, ok := l.doVerifyUploadFile(ut, source)
-	if !ok {
+	fileType, err := l.doVerifyUploadFile(ut, source)
+	if err != nil {
 		rollback()
-		return "", misc.NotAllowedFileTypeError
+		return "", err
 	}
 
 	// Save the inferred type before queuing, and keep it if queuing fails: the task must
@@ -408,9 +420,9 @@ func (l *VersionLogic) ProcessCreateVersionCallback(ctx context.Context, param C
 		// an admin or another upload set the platform first: the file must suit that type,
 		// a full platform takes any file as it is
 		if actual != ut {
-			if fileType, ok = l.doVerifyUploadFile(actual, source); !ok {
+			if fileType, err = l.doVerifyUploadFile(actual, source); err != nil {
 				rollback()
-				return "", misc.NotAllowedFileTypeError
+				return "", err
 			}
 		}
 	}

@@ -770,3 +770,79 @@ func assertZipHasDirEntry(t *testing.T, zipPath, dirName string) {
 	}
 	assert.True(t, found, "zip should contain directory entry: %s", dirName)
 }
+
+// lzmaFixture is written by Python's zipfile with ZIP_LZMA; deflated.txt is deflated
+const lzmaFixture = "../archiver/testdata/lzma.zip"
+
+func TestEstimateZipPatchSize_CountsLZMAEntries(t *testing.T) {
+	reader, err := zip.OpenReader(lzmaFixture)
+	require.NoError(t, err)
+	defer func() { _ = reader.Close() }()
+	var (
+		changes []Change
+		want    int64
+		lzma    int
+	)
+	for _, f := range reader.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		changes = append(changes, Change{Filename: f.Name, ChangeType: Modified})
+		want += int64(f.CompressedSize64)
+		if f.Method == archiver.ZipLZMA {
+			lzma++
+		}
+	}
+	require.Equal(t, 3, lzma)
+
+	got, err := EstimateZipPatchSize(lzmaFixture, changes)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
+// a patch is built from an LZMA package, and deflates its files as it does for any other
+func TestFullPipeline_LZMAOrigin(t *testing.T) {
+	v1Dir := t.TempDir()
+	writeFile(t, v1Dir, "readme.txt", "the readme of v1\n")
+	writeFile(t, v1Dir, "deflated.txt", strings.Repeat("a deflated entry\n", 50))
+	writeFile(t, v1Dir, "gone.txt", "deleted in v2")
+	v1Unpack := t.TempDir()
+	require.NoError(t, archiver.UnpackZip(buildZip(t, v1Dir, "v1.zip"), v1Unpack))
+	v1Hashes := normalizeHashes(must(filehash.GetAll(v1Unpack)))
+
+	v2Unpack := t.TempDir()
+	require.NoError(t, archiver.UnpackZip(lzmaFixture, v2Unpack))
+	v2Hashes := normalizeHashes(must(filehash.GetAll(v2Unpack)))
+
+	changes, err := CalculateDiff(v2Hashes, v1Hashes)
+	require.NoError(t, err)
+	classified := classifyChanges(changes)
+	assert.Equal(t, []string{"readme.txt"}, classified[Modified])
+	assert.Equal(t, []string{"deflated.txt"}, classified[Unchanged])
+	assert.Equal(t, []string{"empty.txt", "glossary/ja-zh.json"}, classified[Added])
+	assert.Equal(t, []string{"gone.txt"}, classified[Deleted])
+	addedDirs, deletedDirs := CalculateDirDiff(v2Hashes, v1Hashes)
+
+	patchDest := filepath.Join(t.TempDir(), "patch.zip")
+	tuple := model.PatchInfoTuple{SrcPackage: lzmaFixture, DestPackage: patchDest, FileType: string(types.Zip)}
+	require.NoError(t, GenerateV2(tuple, changes, addedDirs, deletedDirs))
+
+	r, err := zip.OpenReader(patchDest)
+	require.NoError(t, err)
+	defer func() { _ = r.Close() }()
+	for _, f := range r.File {
+		assert.NotEqual(t, archiver.ZipLZMA, f.Method, "a client needs no LZMA for a patch: %s", f.Name)
+	}
+
+	patchUnpack := t.TempDir()
+	require.NoError(t, archiver.UnpackZip(patchDest, patchUnpack))
+	for _, name := range []string{"readme.txt", "empty.txt", "glossary/ja-zh.json"} {
+		want, err := os.ReadFile(filepath.Join(v2Unpack, filepath.FromSlash(name)))
+		require.NoError(t, err)
+		got, err := os.ReadFile(filepath.Join(patchUnpack, filepath.FromSlash(name)))
+		require.NoError(t, err)
+		assert.Equal(t, string(want), string(got), name)
+	}
+	assertFileNotExists(t, patchUnpack, "deflated.txt")
+	assert.Equal(t, []string{"gone.txt"}, readChangesJSON(t, patchUnpack)["deleted"])
+}

@@ -289,6 +289,10 @@ func doHandleCalculatePackageHash(l *zap.Logger, v *VersionLogic) func(ctx conte
 						zap.String("dest", dest),
 						zap.Error(err),
 					)
+					// trying again cannot help, and would keep the upload pending
+					if archiver.IsBadZip(err) {
+						return fmt.Errorf("%w: %w", err, asynq.SkipRetry)
+					}
 					return err
 				}
 			case types.Tgz:
