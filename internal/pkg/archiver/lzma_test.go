@@ -2,12 +2,14 @@ package archiver
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/binary"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -99,6 +101,9 @@ func TestCheckZip_Rejects(t *testing.T) {
 		{"lzma properties size", editLZMA(func(fh *zip.FileHeader, raw []byte) {
 			binary.LittleEndian.PutUint16(raw[2:4], 4)
 		}), zip.ErrFormat},
+		{"lzma lc+lp over 4", editLZMA(func(fh *zip.FileHeader, raw []byte) {
+			raw[4] = 4*9 + 8 // lp 4, lc 8
+		}), zip.ErrAlgorithm},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := rewriteZip(t, lzmaFixture, c.edit)
@@ -118,6 +123,9 @@ func TestUnpackZip_BadLZMAIsBadZip(t *testing.T) {
 		},
 		"properties size": func(fh *zip.FileHeader, raw []byte) {
 			binary.LittleEndian.PutUint16(raw[2:4], 4)
+		},
+		"lc+lp": func(fh *zip.FileHeader, raw []byte) {
+			raw[4] = 4*9 + 8
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -155,4 +163,108 @@ func TestCheckZip_NotAZip(t *testing.T) {
 	err := CheckZip(src)
 	require.ErrorIs(t, err, zip.ErrFormat)
 	require.True(t, IsBadZip(err))
+}
+
+// rawEntry returns the compressed bytes of an entry of the fixture
+func rawEntry(t *testing.T, name string) []byte {
+	t.Helper()
+	r, err := zip.OpenReader(lzmaFixture)
+	require.NoError(t, err)
+	defer func() { _ = r.Close() }()
+	for _, f := range r.File {
+		if f.Name == name {
+			rr, err := f.OpenRaw()
+			require.NoError(t, err)
+			raw, err := io.ReadAll(rr)
+			require.NoError(t, err)
+			return raw
+		}
+	}
+	t.Fatalf("no %s in the fixture", name)
+	return nil
+}
+
+// countingReader counts the reads of a file, which is no io.ByteReader
+type countingReader struct {
+	r     io.Reader
+	reads int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	c.reads++
+	return c.r.Read(p)
+}
+
+// the decoder takes a byte at a time: without a buffer, each would be a read of the file
+func TestLZMAReader_BuffersInput(t *testing.T) {
+	raw := rawEntry(t, "glossary/ja-zh.json")
+	in := &countingReader{r: bytes.NewReader(raw)}
+	rc := newLZMAReader(in)
+	got, err := io.ReadAll(rc)
+	require.NoError(t, rc.Close())
+	require.NoError(t, err)
+	require.Equal(t, strings.Repeat("{\"こんにちは\": \"你好\"}\n", 200), string(got))
+	require.Greater(t, len(raw), 50)
+	require.LessOrEqual(t, in.reads, 5, "%d reads for %d bytes", in.reads, len(raw))
+}
+
+// editEntry lets edit replace the compressed bytes of one entry of the fixture
+func editEntry(name string, edit func(raw []byte) []byte) func(*zip.FileHeader, []byte) []byte {
+	return func(fh *zip.FileHeader, raw []byte) []byte {
+		if fh.Name == name {
+			return edit(raw)
+		}
+		return raw
+	}
+}
+
+var brokenLZMA = map[string]func(raw []byte) []byte{
+	"truncated":   func(raw []byte) []byte { return raw[:len(raw)-10] },
+	"header only": func(raw []byte) []byte { return raw[:9] },
+	"flipped": func(raw []byte) []byte {
+		for i := 20; i < 30; i++ {
+			raw[i] ^= 0xff
+		}
+		return raw
+	},
+}
+
+// a broken stream gets past CheckZip, which reads only the header, and fails to unpack as
+// a bad archive, which the storage task does not retry
+func TestUnpackZip_BrokenLZMAIsBadZip(t *testing.T) {
+	for name, edit := range brokenLZMA {
+		t.Run(name, func(t *testing.T) {
+			src := rewriteZip(t, lzmaFixture, editEntry("glossary/ja-zh.json", edit))
+			require.NoError(t, CheckZip(src))
+			err := UnpackZip(src, t.TempDir())
+			require.Error(t, err)
+			require.True(t, IsBadZip(err), "%v", err)
+		})
+	}
+}
+
+// every reader gives its share of the budget back, however it ends: a leak would block
+// the reads to come for good
+func TestLZMABudgetReleased(t *testing.T) {
+	srcs := []string{lzmaFixture}
+	for _, edit := range brokenLZMA {
+		srcs = append(srcs, rewriteZip(t, lzmaFixture, editEntry("glossary/ja-zh.json", edit)))
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// the fixture asks for 8 MiB dictionaries: a few leaks would use up the budget
+		for range 20 {
+			for _, src := range srcs {
+				_ = UnpackZip(src, t.TempDir())
+			}
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Minute):
+		t.Fatal("reading LZMA entries blocked: the budget leaks")
+	}
+	require.True(t, lzmaBudget.TryAcquire(lzmaDictCap), "the whole budget is free again")
+	lzmaBudget.Release(lzmaDictCap)
 }

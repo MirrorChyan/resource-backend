@@ -1,6 +1,7 @@
 package logic
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -297,8 +298,11 @@ func (l *VersionLogic) doVerifyUploadFile(ut types.Update, source string) (types
 		if val.FileType == types.Zip {
 			if err := archiver.CheckZip(source); err != nil {
 				if archiver.IsBadZip(err) {
-					text := fmt.Sprintf("the zip cannot be unpacked, compress it with deflate: %v", err)
-					return "", errs.NewUnchecked(text, err)
+					text := fmt.Sprintf("the zip cannot be unpacked: %v", err)
+					if errors.Is(err, zip.ErrAlgorithm) {
+						text += "; compress its files with deflate"
+					}
+					return "", errs.NewUnchecked(text)
 				}
 				return "", err
 			}
