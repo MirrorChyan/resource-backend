@@ -26,6 +26,7 @@ func newTestCacheGroup() *cache.MultiCacheGroup {
 		IncrementalUpdateInfoCache: cache.NewCache[string, *model.IncrementalUpdateInfo](time.Hour, 1024),
 		ResourceInfoCache:          cache.NewCache[string, *ent.Resource](-1, 1024),
 		PlatformUpdateTypeCache:    cache.NewCache[string, map[model.Platform]types.Update](-1, 1024),
+		AppMetaCache:               cache.NewCache[string, *ent.StorageAppMeta](-1, 1024),
 	}
 }
 

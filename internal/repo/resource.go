@@ -18,11 +18,11 @@ func NewResource(db *Repo) *Resource {
 	}
 }
 
-// FindServingInfoById returns what serving the resource needs: its update type and
-// whether it is banned.
+// FindServingInfoById returns what serving the resource needs: its update type, whether
+// it is banned, and the name and description its AltSource shows.
 func (r *Resource) FindServingInfoById(ctx context.Context, id string) (*ent.Resource, error) {
 	return r.db.Resource.Query().
-		Select(resource.FieldUpdateType, resource.FieldBannedAt).
+		Select(resource.FieldUpdateType, resource.FieldBannedAt, resource.FieldName, resource.FieldDescription).
 		Where(resource.ID(id)).
 		First(ctx)
 }

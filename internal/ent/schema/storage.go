@@ -62,6 +62,10 @@ func (Storage) Edges() []ent.Edge {
 		edge.To("file_hash", StorageFileHash.Type).
 			Unique().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("app_meta", StorageAppMeta.Type).
+			Unique().
+			Annotations(entsql.OnDelete(entsql.Cascade)).
+			Comment("only for the full update of an iOS app"),
 	}
 }
 

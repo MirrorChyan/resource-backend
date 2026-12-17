@@ -32,6 +32,7 @@ require (
 	github.com/valyala/fasthttp v1.78.0
 	go.uber.org/zap v1.28.0
 	golang.org/x/sync v0.25.0
+	howett.net/plist v1.0.1
 	modernc.org/sqlite v1.62.0
 )
 

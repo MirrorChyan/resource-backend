@@ -18,6 +18,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/pkg/filehash"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/fileops"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/gitpack"
+	"github.com/MirrorChyan/resource-backend/internal/pkg/ipa"
 	"github.com/bytedance/sonic"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
@@ -229,6 +230,7 @@ func doHandleCalculatePackageHash(l *zap.Logger, v *VersionLogic) func(ctx conte
 		var (
 			dest   string
 			hashes map[string]string
+			app    *ipa.Info
 		)
 
 		if fileType == types.Pack {
@@ -316,6 +318,19 @@ func doHandleCalculatePackageHash(l *zap.Logger, v *VersionLogic) func(ctx conte
 		} else {
 			// Full update: use source directly
 			dest = source
+			if system == misc.OSiOS {
+				if app, err = ipa.Inspect(source); err != nil {
+					l.Warn("failed to read the ipa",
+						zap.String("resource id", resourceId),
+						zap.String("version name", versionName),
+						zap.Error(err),
+					)
+					if errors.Is(err, ipa.ErrInvalid) {
+						return fmt.Errorf("%w: %w", err, asynq.SkipRetry)
+					}
+					return err
+				}
+			}
 		}
 
 		err = v.DoProcessStorage(ctx,
@@ -323,7 +338,7 @@ func doHandleCalculatePackageHash(l *zap.Logger, v *VersionLogic) func(ctx conte
 			versionId, versionName,
 			channel, system, arch, dest,
 			fileType,
-			hashes,
+			hashes, app,
 		)
 		if err != nil {
 			l.Error("failed to CreateFullUpdateStorage",

@@ -77,7 +77,7 @@ func TestCollectorExportsEveryCache(t *testing.T) {
 		values[f.GetName()] = byCache
 	}
 	require.Len(t, values, len(cacheDescs))
-	require.Len(t, values["resource_cache_entries"], 6)
+	require.Len(t, values["resource_cache_entries"], 7)
 	require.Equal(t, 1.0, values["resource_cache_entries"]["multi_version_info"])
 	require.Equal(t, 1.0, values["resource_cache_hits"]["multi_version_info"])
 	require.Equal(t, 1.0, values["resource_cache_misses"]["multi_version_info"])

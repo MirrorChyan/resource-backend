@@ -35,6 +35,11 @@ func InitRoutes(router *fiber.App, handlerSet *wire.HandlerSet) {
 			"/metrics",
 			"/health",
 		},
+		// FieldsFunc logs the url with the cdk of an AltSource masked
+		Fields: []string{"ip", "latency", "status", "method"},
+		FieldsFunc: func(c *fiber.Ctx) []zap.Field {
+			return []zap.Field{zap.String("url", handler.MaskAltSourceCDK(c.OriginalURL()))}
+		},
 	}))
 
 	r := router.Group("/")

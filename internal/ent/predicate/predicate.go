@@ -15,6 +15,9 @@ type ResourcePlatformConfig func(*sql.Selector)
 // Storage is the predicate function for storage builders.
 type Storage func(*sql.Selector)
 
+// StorageAppMeta is the predicate function for storageappmeta builders.
+type StorageAppMeta func(*sql.Selector)
+
 // StorageFileHash is the predicate function for storagefilehash builders.
 type StorageFileHash func(*sql.Selector)
 

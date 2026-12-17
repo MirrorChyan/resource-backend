@@ -10,10 +10,17 @@ import (
 
 const ResourceKey = "rid"
 
+// the platform of iOS apps, served full as IPAs and listed in an AltSource
+const (
+	OSiOS   = "ios"
+	IOSArch = "arm64"
+)
+
 const (
 	ZipSuffix  = ".zip"
 	TgzSuffix  = ".tar.gz"
 	PackSuffix = ".pack"
+	IPASuffix  = ".ipa"
 
 	DefaultResourceName = "resource"
 	// PackSnapshotName names the snapshot uploaded to a pack resource
@@ -114,7 +121,7 @@ const (
 const SniffLen = 4
 
 var (
-	ZipMagicHeader = []byte("PK\x03\x04")
+	ZipMagicHeader  = []byte("PK\x03\x04")
 	TgzMagicHeader  = []byte("\x1F\x8B\x08")
 	PackMagicHeader = []byte("PACK")
 )
@@ -155,6 +162,10 @@ var (
 
 		// android
 		"android": "android",
+
+		// ios
+		"ios":      "ios",
+		"iphoneos": "ios",
 	}
 
 	ArchMap = map[string]string{
@@ -195,6 +206,6 @@ var (
 	}
 
 	TotalChannel = []string{"stable", "beta", "alpha"}
-	TotalOs      = []string{"", "windows", "linux", "darwin", "android"}
+	TotalOs      = []string{"", "windows", "linux", "darwin", "android", OSiOS}
 	TotalArch    = []string{"", "386", "arm64", "amd64", "arm"}
 )

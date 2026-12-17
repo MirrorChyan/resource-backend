@@ -18,6 +18,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/logic/misc"
 	"github.com/MirrorChyan/resource-backend/internal/model"
 	"github.com/MirrorChyan/resource-backend/internal/model/types"
+	"github.com/MirrorChyan/resource-backend/internal/pkg/ipa"
 	"github.com/MirrorChyan/resource-backend/internal/repo"
 	"github.com/bytedance/sonic"
 	"github.com/go-redsync/redsync/v4"
@@ -63,11 +64,12 @@ func (l *StorageLogic) CreateFullUpdateStorage(ctx context.Context,
 	fileType types.FileType, hash string,
 	size int64,
 	fileHashes map[string]string,
+	app *ipa.Info,
 ) (*ent.Storage, error) {
 	storage, err := l.storageRepo.CreateFullUpdateStorage(ctx, verID,
 		os, arch, path, hash,
 		fileType, size,
-		fileHashes,
+		fileHashes, app,
 	)
 	if err != nil {
 		l.logger.Error("create full update storage failed",
@@ -115,6 +117,18 @@ func (l *StorageLogic) GetFullUpdateStorage(ctx context.Context, versionId int, 
 
 func (l *StorageLogic) GetFullUpdateStorageWithHashes(ctx context.Context, versionId int, os, arch string) (*model.FullStorage, map[string]string, error) {
 	return l.storageRepo.GetFullUpdateStorageWithHashes(ctx, versionId, os, arch)
+}
+
+func (l *StorageLogic) GetAppMeta(ctx context.Context, storageID int) (*ent.StorageAppMeta, error) {
+	return l.storageRepo.GetAppMeta(ctx, storageID)
+}
+
+func (l *StorageLogic) GetAppIcon(ctx context.Context, storageID int) ([]byte, error) {
+	return l.storageRepo.GetAppIcon(ctx, storageID)
+}
+
+func (l *StorageLogic) GetPlatformPackage(ctx context.Context, rid string, storageID int, os string) (*ent.Storage, error) {
+	return l.storageRepo.GetPlatformPackage(ctx, rid, storageID, os)
 }
 
 func (l *StorageLogic) GetFileHashes(ctx context.Context, storageID int) (map[string]string, error) {

@@ -18,6 +18,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/ent/resource"
 	"github.com/MirrorChyan/resource-backend/internal/ent/resourceplatformconfig"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storage"
+	"github.com/MirrorChyan/resource-backend/internal/ent/storageappmeta"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storagefilehash"
 	"github.com/MirrorChyan/resource-backend/internal/ent/version"
 )
@@ -33,6 +34,8 @@ type Client struct {
 	ResourcePlatformConfig *ResourcePlatformConfigClient
 	// Storage is the client for interacting with the Storage builders.
 	Storage *StorageClient
+	// StorageAppMeta is the client for interacting with the StorageAppMeta builders.
+	StorageAppMeta *StorageAppMetaClient
 	// StorageFileHash is the client for interacting with the StorageFileHash builders.
 	StorageFileHash *StorageFileHashClient
 	// Version is the client for interacting with the Version builders.
@@ -51,6 +54,7 @@ func (c *Client) init() {
 	c.Resource = NewResourceClient(c.config)
 	c.ResourcePlatformConfig = NewResourcePlatformConfigClient(c.config)
 	c.Storage = NewStorageClient(c.config)
+	c.StorageAppMeta = NewStorageAppMetaClient(c.config)
 	c.StorageFileHash = NewStorageFileHashClient(c.config)
 	c.Version = NewVersionClient(c.config)
 }
@@ -148,6 +152,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Resource:               NewResourceClient(cfg),
 		ResourcePlatformConfig: NewResourcePlatformConfigClient(cfg),
 		Storage:                NewStorageClient(cfg),
+		StorageAppMeta:         NewStorageAppMetaClient(cfg),
 		StorageFileHash:        NewStorageFileHashClient(cfg),
 		Version:                NewVersionClient(cfg),
 	}, nil
@@ -172,6 +177,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Resource:               NewResourceClient(cfg),
 		ResourcePlatformConfig: NewResourcePlatformConfigClient(cfg),
 		Storage:                NewStorageClient(cfg),
+		StorageAppMeta:         NewStorageAppMetaClient(cfg),
 		StorageFileHash:        NewStorageFileHashClient(cfg),
 		Version:                NewVersionClient(cfg),
 	}, nil
@@ -202,21 +208,23 @@ func (c *Client) Close() error {
 // Use adds the mutation hooks to all the entity clients.
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
-	c.Resource.Use(hooks...)
-	c.ResourcePlatformConfig.Use(hooks...)
-	c.Storage.Use(hooks...)
-	c.StorageFileHash.Use(hooks...)
-	c.Version.Use(hooks...)
+	for _, n := range []interface{ Use(...Hook) }{
+		c.Resource, c.ResourcePlatformConfig, c.Storage, c.StorageAppMeta,
+		c.StorageFileHash, c.Version,
+	} {
+		n.Use(hooks...)
+	}
 }
 
 // Intercept adds the query interceptors to all the entity clients.
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
-	c.Resource.Intercept(interceptors...)
-	c.ResourcePlatformConfig.Intercept(interceptors...)
-	c.Storage.Intercept(interceptors...)
-	c.StorageFileHash.Intercept(interceptors...)
-	c.Version.Intercept(interceptors...)
+	for _, n := range []interface{ Intercept(...Interceptor) }{
+		c.Resource, c.ResourcePlatformConfig, c.Storage, c.StorageAppMeta,
+		c.StorageFileHash, c.Version,
+	} {
+		n.Intercept(interceptors...)
+	}
 }
 
 // Mutate implements the ent.Mutator interface.
@@ -228,6 +236,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ResourcePlatformConfig.mutate(ctx, m)
 	case *StorageMutation:
 		return c.Storage.mutate(ctx, m)
+	case *StorageAppMetaMutation:
+		return c.StorageAppMeta.mutate(ctx, m)
 	case *StorageFileHashMutation:
 		return c.StorageFileHash.mutate(ctx, m)
 	case *VersionMutation:
@@ -707,6 +717,22 @@ func (c *StorageClient) QueryFileHash(_m *Storage) *StorageFileHashQuery {
 	return query
 }
 
+// QueryAppMeta queries the app_meta edge of a Storage.
+func (c *StorageClient) QueryAppMeta(_m *Storage) *StorageAppMetaQuery {
+	query := (&StorageAppMetaClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(storage.Table, storage.FieldID, id),
+			sqlgraph.To(storageappmeta.Table, storageappmeta.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, storage.AppMetaTable, storage.AppMetaColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *StorageClient) Hooks() []Hook {
 	return c.hooks.Storage
@@ -729,6 +755,155 @@ func (c *StorageClient) mutate(ctx context.Context, m *StorageMutation) (Value, 
 		return (&StorageDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Storage mutation op: %q", m.Op())
+	}
+}
+
+// StorageAppMetaClient is a client for the StorageAppMeta schema.
+type StorageAppMetaClient struct {
+	config
+}
+
+// NewStorageAppMetaClient returns a client for the StorageAppMeta from the given config.
+func NewStorageAppMetaClient(c config) *StorageAppMetaClient {
+	return &StorageAppMetaClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `storageappmeta.Hooks(f(g(h())))`.
+func (c *StorageAppMetaClient) Use(hooks ...Hook) {
+	c.hooks.StorageAppMeta = append(c.hooks.StorageAppMeta, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `storageappmeta.Intercept(f(g(h())))`.
+func (c *StorageAppMetaClient) Intercept(interceptors ...Interceptor) {
+	c.inters.StorageAppMeta = append(c.inters.StorageAppMeta, interceptors...)
+}
+
+// Create returns a builder for creating a StorageAppMeta entity.
+func (c *StorageAppMetaClient) Create() *StorageAppMetaCreate {
+	mutation := newStorageAppMetaMutation(c.config, OpCreate)
+	return &StorageAppMetaCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of StorageAppMeta entities.
+func (c *StorageAppMetaClient) CreateBulk(builders ...*StorageAppMetaCreate) *StorageAppMetaCreateBulk {
+	return &StorageAppMetaCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *StorageAppMetaClient) MapCreateBulk(slice any, setFunc func(*StorageAppMetaCreate, int)) *StorageAppMetaCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &StorageAppMetaCreateBulk{err: fmt.Errorf("calling to StorageAppMetaClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*StorageAppMetaCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &StorageAppMetaCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for StorageAppMeta.
+func (c *StorageAppMetaClient) Update() *StorageAppMetaUpdate {
+	mutation := newStorageAppMetaMutation(c.config, OpUpdate)
+	return &StorageAppMetaUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *StorageAppMetaClient) UpdateOne(_m *StorageAppMeta) *StorageAppMetaUpdateOne {
+	mutation := newStorageAppMetaMutation(c.config, OpUpdateOne, withStorageAppMeta(_m))
+	return &StorageAppMetaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *StorageAppMetaClient) UpdateOneID(id int) *StorageAppMetaUpdateOne {
+	mutation := newStorageAppMetaMutation(c.config, OpUpdateOne, withStorageAppMetaID(id))
+	return &StorageAppMetaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for StorageAppMeta.
+func (c *StorageAppMetaClient) Delete() *StorageAppMetaDelete {
+	mutation := newStorageAppMetaMutation(c.config, OpDelete)
+	return &StorageAppMetaDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *StorageAppMetaClient) DeleteOne(_m *StorageAppMeta) *StorageAppMetaDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *StorageAppMetaClient) DeleteOneID(id int) *StorageAppMetaDeleteOne {
+	builder := c.Delete().Where(storageappmeta.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &StorageAppMetaDeleteOne{builder}
+}
+
+// Query returns a query builder for StorageAppMeta.
+func (c *StorageAppMetaClient) Query() *StorageAppMetaQuery {
+	return &StorageAppMetaQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeStorageAppMeta},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a StorageAppMeta entity by its id.
+func (c *StorageAppMetaClient) Get(ctx context.Context, id int) (*StorageAppMeta, error) {
+	return c.Query().Where(storageappmeta.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *StorageAppMetaClient) GetX(ctx context.Context, id int) *StorageAppMeta {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryStorage queries the storage edge of a StorageAppMeta.
+func (c *StorageAppMetaClient) QueryStorage(_m *StorageAppMeta) *StorageQuery {
+	query := (&StorageClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(storageappmeta.Table, storageappmeta.FieldID, id),
+			sqlgraph.To(storage.Table, storage.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, storageappmeta.StorageTable, storageappmeta.StorageColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *StorageAppMetaClient) Hooks() []Hook {
+	return c.hooks.StorageAppMeta
+}
+
+// Interceptors returns the client interceptors.
+func (c *StorageAppMetaClient) Interceptors() []Interceptor {
+	return c.inters.StorageAppMeta
+}
+
+func (c *StorageAppMetaClient) mutate(ctx context.Context, m *StorageAppMetaMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&StorageAppMetaCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&StorageAppMetaUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&StorageAppMetaUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&StorageAppMetaDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown StorageAppMeta mutation op: %q", m.Op())
 	}
 }
 
@@ -1049,10 +1224,11 @@ func (c *VersionClient) mutate(ctx context.Context, m *VersionMutation) (Value, 
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Resource, ResourcePlatformConfig, Storage, StorageFileHash, Version []ent.Hook
+		Resource, ResourcePlatformConfig, Storage, StorageAppMeta, StorageFileHash,
+		Version []ent.Hook
 	}
 	inters struct {
-		Resource, ResourcePlatformConfig, Storage, StorageFileHash,
+		Resource, ResourcePlatformConfig, Storage, StorageAppMeta, StorageFileHash,
 		Version []ent.Interceptor
 	}
 )

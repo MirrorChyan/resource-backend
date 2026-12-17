@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/MirrorChyan/resource-backend/internal/ent/predicate"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storage"
+	"github.com/MirrorChyan/resource-backend/internal/ent/storageappmeta"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storagefilehash"
 	"github.com/MirrorChyan/resource-backend/internal/ent/version"
 )
@@ -250,6 +251,25 @@ func (_u *StorageUpdate) SetFileHash(v *StorageFileHash) *StorageUpdate {
 	return _u.SetFileHashID(v.ID)
 }
 
+// SetAppMetaID sets the "app_meta" edge to the StorageAppMeta entity by ID.
+func (_u *StorageUpdate) SetAppMetaID(id int) *StorageUpdate {
+	_u.mutation.SetAppMetaID(id)
+	return _u
+}
+
+// SetNillableAppMetaID sets the "app_meta" edge to the StorageAppMeta entity by ID if the given value is not nil.
+func (_u *StorageUpdate) SetNillableAppMetaID(id *int) *StorageUpdate {
+	if id != nil {
+		_u = _u.SetAppMetaID(*id)
+	}
+	return _u
+}
+
+// SetAppMeta sets the "app_meta" edge to the StorageAppMeta entity.
+func (_u *StorageUpdate) SetAppMeta(v *StorageAppMeta) *StorageUpdate {
+	return _u.SetAppMetaID(v.ID)
+}
+
 // Mutation returns the StorageMutation object of the builder.
 func (_u *StorageUpdate) Mutation() *StorageMutation {
 	return _u.mutation
@@ -270,6 +290,12 @@ func (_u *StorageUpdate) ClearOldVersion() *StorageUpdate {
 // ClearFileHash clears the "file_hash" edge to the StorageFileHash entity.
 func (_u *StorageUpdate) ClearFileHash() *StorageUpdate {
 	_u.mutation.ClearFileHash()
+	return _u
+}
+
+// ClearAppMeta clears the "app_meta" edge to the StorageAppMeta entity.
+func (_u *StorageUpdate) ClearAppMeta() *StorageUpdate {
+	_u.mutation.ClearAppMeta()
 	return _u
 }
 
@@ -447,6 +473,35 @@ func (_u *StorageUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(storagefilehash.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.AppMetaCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   storage.AppMetaTable,
+			Columns: []string{storage.AppMetaColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(storageappmeta.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.AppMetaIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   storage.AppMetaTable,
+			Columns: []string{storage.AppMetaColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(storageappmeta.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {
@@ -694,6 +749,25 @@ func (_u *StorageUpdateOne) SetFileHash(v *StorageFileHash) *StorageUpdateOne {
 	return _u.SetFileHashID(v.ID)
 }
 
+// SetAppMetaID sets the "app_meta" edge to the StorageAppMeta entity by ID.
+func (_u *StorageUpdateOne) SetAppMetaID(id int) *StorageUpdateOne {
+	_u.mutation.SetAppMetaID(id)
+	return _u
+}
+
+// SetNillableAppMetaID sets the "app_meta" edge to the StorageAppMeta entity by ID if the given value is not nil.
+func (_u *StorageUpdateOne) SetNillableAppMetaID(id *int) *StorageUpdateOne {
+	if id != nil {
+		_u = _u.SetAppMetaID(*id)
+	}
+	return _u
+}
+
+// SetAppMeta sets the "app_meta" edge to the StorageAppMeta entity.
+func (_u *StorageUpdateOne) SetAppMeta(v *StorageAppMeta) *StorageUpdateOne {
+	return _u.SetAppMetaID(v.ID)
+}
+
 // Mutation returns the StorageMutation object of the builder.
 func (_u *StorageUpdateOne) Mutation() *StorageMutation {
 	return _u.mutation
@@ -714,6 +788,12 @@ func (_u *StorageUpdateOne) ClearOldVersion() *StorageUpdateOne {
 // ClearFileHash clears the "file_hash" edge to the StorageFileHash entity.
 func (_u *StorageUpdateOne) ClearFileHash() *StorageUpdateOne {
 	_u.mutation.ClearFileHash()
+	return _u
+}
+
+// ClearAppMeta clears the "app_meta" edge to the StorageAppMeta entity.
+func (_u *StorageUpdateOne) ClearAppMeta() *StorageUpdateOne {
+	_u.mutation.ClearAppMeta()
 	return _u
 }
 
@@ -921,6 +1001,35 @@ func (_u *StorageUpdateOne) sqlSave(ctx context.Context) (_node *Storage, err er
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(storagefilehash.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.AppMetaCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   storage.AppMetaTable,
+			Columns: []string{storage.AppMetaColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(storageappmeta.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.AppMetaIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   storage.AppMetaTable,
+			Columns: []string{storage.AppMetaColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(storageappmeta.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {

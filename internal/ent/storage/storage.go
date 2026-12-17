@@ -41,6 +41,8 @@ const (
 	EdgeOldVersion = "old_version"
 	// EdgeFileHash holds the string denoting the file_hash edge name in mutations.
 	EdgeFileHash = "file_hash"
+	// EdgeAppMeta holds the string denoting the app_meta edge name in mutations.
+	EdgeAppMeta = "app_meta"
 	// Table holds the table name of the storage in the database.
 	Table = "storages"
 	// VersionTable is the table that holds the version relation/edge.
@@ -64,6 +66,13 @@ const (
 	FileHashInverseTable = "storage_file_hashes"
 	// FileHashColumn is the table column denoting the file_hash relation/edge.
 	FileHashColumn = "storage_id"
+	// AppMetaTable is the table that holds the app_meta relation/edge.
+	AppMetaTable = "storage_app_metas"
+	// AppMetaInverseTable is the table name for the StorageAppMeta entity.
+	// It exists in this package in order to avoid circular dependency with the "storageappmeta" package.
+	AppMetaInverseTable = "storage_app_metas"
+	// AppMetaColumn is the table column denoting the app_meta relation/edge.
+	AppMetaColumn = "storage_id"
 )
 
 // Columns holds all SQL columns for storage fields.
@@ -214,6 +223,13 @@ func ByFileHashField(field string, opts ...sql.OrderTermOption) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newFileHashStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByAppMetaField orders the results by app_meta field.
+func ByAppMetaField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newAppMetaStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newVersionStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -233,5 +249,12 @@ func newFileHashStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(FileHashInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2O, false, FileHashTable, FileHashColumn),
+	)
+}
+func newAppMetaStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(AppMetaInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, false, AppMetaTable, AppMetaColumn),
 	)
 }

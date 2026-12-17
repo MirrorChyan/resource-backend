@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/MirrorChyan/resource-backend/internal/ent/predicate"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storage"
+	"github.com/MirrorChyan/resource-backend/internal/ent/storageappmeta"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storagefilehash"
 	"github.com/MirrorChyan/resource-backend/internal/ent/version"
 )
@@ -28,6 +29,7 @@ type StorageQuery struct {
 	withVersion    *VersionQuery
 	withOldVersion *VersionQuery
 	withFileHash   *StorageFileHashQuery
+	withAppMeta    *StorageAppMetaQuery
 	withFKs        bool
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -124,6 +126,28 @@ func (_q *StorageQuery) QueryFileHash() *StorageFileHashQuery {
 			sqlgraph.From(storage.Table, storage.FieldID, selector),
 			sqlgraph.To(storagefilehash.Table, storagefilehash.FieldID),
 			sqlgraph.Edge(sqlgraph.O2O, false, storage.FileHashTable, storage.FileHashColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryAppMeta chains the current query on the "app_meta" edge.
+func (_q *StorageQuery) QueryAppMeta() *StorageAppMetaQuery {
+	query := (&StorageAppMetaClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(storage.Table, storage.FieldID, selector),
+			sqlgraph.To(storageappmeta.Table, storageappmeta.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, storage.AppMetaTable, storage.AppMetaColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -326,6 +350,7 @@ func (_q *StorageQuery) Clone() *StorageQuery {
 		withVersion:    _q.withVersion.Clone(),
 		withOldVersion: _q.withOldVersion.Clone(),
 		withFileHash:   _q.withFileHash.Clone(),
+		withAppMeta:    _q.withAppMeta.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -362,6 +387,17 @@ func (_q *StorageQuery) WithFileHash(opts ...func(*StorageFileHashQuery)) *Stora
 		opt(query)
 	}
 	_q.withFileHash = query
+	return _q
+}
+
+// WithAppMeta tells the query-builder to eager-load the nodes that are connected to
+// the "app_meta" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *StorageQuery) WithAppMeta(opts ...func(*StorageAppMetaQuery)) *StorageQuery {
+	query := (&StorageAppMetaClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withAppMeta = query
 	return _q
 }
 
@@ -444,10 +480,11 @@ func (_q *StorageQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Stor
 		nodes       = []*Storage{}
 		withFKs     = _q.withFKs
 		_spec       = _q.querySpec()
-		loadedTypes = [3]bool{
+		loadedTypes = [4]bool{
 			_q.withVersion != nil,
 			_q.withOldVersion != nil,
 			_q.withFileHash != nil,
+			_q.withAppMeta != nil,
 		}
 	)
 	if _q.withOldVersion != nil {
@@ -489,6 +526,12 @@ func (_q *StorageQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Stor
 	if query := _q.withFileHash; query != nil {
 		if err := _q.loadFileHash(ctx, query, nodes, nil,
 			func(n *Storage, e *StorageFileHash) { n.Edges.FileHash = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withAppMeta; query != nil {
+		if err := _q.loadAppMeta(ctx, query, nodes, nil,
+			func(n *Storage, e *StorageAppMeta) { n.Edges.AppMeta = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -568,6 +611,33 @@ func (_q *StorageQuery) loadFileHash(ctx context.Context, query *StorageFileHash
 	}
 	query.Where(predicate.StorageFileHash(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(storage.FileHashColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.StorageID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "storage_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *StorageQuery) loadAppMeta(ctx context.Context, query *StorageAppMetaQuery, nodes []*Storage, init func(*Storage), assign func(*Storage, *StorageAppMeta)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*Storage)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(storageappmeta.FieldStorageID)
+	}
+	query.Where(predicate.StorageAppMeta(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(storage.AppMetaColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {

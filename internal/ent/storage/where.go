@@ -719,6 +719,29 @@ func HasFileHashWith(preds ...predicate.StorageFileHash) predicate.Storage {
 	})
 }
 
+// HasAppMeta applies the HasEdge predicate on the "app_meta" edge.
+func HasAppMeta() predicate.Storage {
+	return predicate.Storage(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, AppMetaTable, AppMetaColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasAppMetaWith applies the HasEdge predicate on the "app_meta" edge with a given conditions (other predicates).
+func HasAppMetaWith(preds ...predicate.StorageAppMeta) predicate.Storage {
+	return predicate.Storage(func(s *sql.Selector) {
+		step := newAppMetaStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // And groups predicates with the AND operator between them.
 func And(predicates ...predicate.Storage) predicate.Storage {
 	return predicate.Storage(sql.AndPredicates(predicates...))

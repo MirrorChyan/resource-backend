@@ -10,6 +10,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storage"
+	"github.com/MirrorChyan/resource-backend/internal/ent/storageappmeta"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storagefilehash"
 	"github.com/MirrorChyan/resource-backend/internal/ent/version"
 )
@@ -54,9 +55,11 @@ type StorageEdges struct {
 	OldVersion *Version `json:"old_version,omitempty"`
 	// FileHash holds the value of the file_hash edge.
 	FileHash *StorageFileHash `json:"file_hash,omitempty"`
+	// only for the full update of an iOS app
+	AppMeta *StorageAppMeta `json:"app_meta,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [4]bool
 }
 
 // VersionOrErr returns the Version value or an error if the edge
@@ -90,6 +93,17 @@ func (e StorageEdges) FileHashOrErr() (*StorageFileHash, error) {
 		return nil, &NotFoundError{label: storagefilehash.Label}
 	}
 	return nil, &NotLoadedError{edge: "file_hash"}
+}
+
+// AppMetaOrErr returns the AppMeta value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e StorageEdges) AppMetaOrErr() (*StorageAppMeta, error) {
+	if e.AppMeta != nil {
+		return e.AppMeta, nil
+	} else if e.loadedTypes[3] {
+		return nil, &NotFoundError{label: storageappmeta.Label}
+	}
+	return nil, &NotLoadedError{edge: "app_meta"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -219,6 +233,11 @@ func (_m *Storage) QueryOldVersion() *VersionQuery {
 // QueryFileHash queries the "file_hash" edge of the Storage entity.
 func (_m *Storage) QueryFileHash() *StorageFileHashQuery {
 	return NewStorageClient(_m.config).QueryFileHash(_m)
+}
+
+// QueryAppMeta queries the "app_meta" edge of the Storage entity.
+func (_m *Storage) QueryAppMeta() *StorageAppMetaQuery {
+	return NewStorageClient(_m.config).QueryAppMeta(_m)
 }
 
 // Update returns a builder for updating this Storage.
