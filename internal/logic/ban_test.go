@@ -24,17 +24,25 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/repo"
 )
 
-// newBanTestLogic returns a logic serving resource res with a stable version v1 for
-// windows-amd64.
-func newBanTestLogic(t *testing.T) (*VersionLogic, *ent.Client) {
+// newServingTestLogic returns a logic that serves latest versions, and resource res
+// without a version.
+func newServingTestLogic(t *testing.T) (*VersionLogic, *ent.Client, *ent.Resource) {
 	t.Helper()
-	ctx := context.Background()
 	l, client := newPatchTestLogic(t)
 	l.rawQuery = repo.NewRawQuery(l.repo)
 	l.comparator = vercomp.NewComparator()
 	l.cacheGroup.MultiVersionInfoCache = cache.NewCache[string, *model.MultiVersionInfo](-1, 1024)
 	res := client.Resource.Create().SetID("res").SetName("res").SetDescription("").
-		SetUpdateType(types.UpdateFull.String()).SaveX(ctx)
+		SetUpdateType(types.UpdateFull.String()).SaveX(context.Background())
+	return l, client, res
+}
+
+// newBanTestLogic returns a logic serving resource res with a stable version v1 for
+// windows-amd64.
+func newBanTestLogic(t *testing.T) (*VersionLogic, *ent.Client) {
+	t.Helper()
+	ctx := context.Background()
+	l, client, res := newServingTestLogic(t)
 	v := client.Version.Create().SetResource(res).SetName("v1").SetNumber(1).
 		SetChannel(version.ChannelStable).SaveX(ctx)
 	client.Storage.Create().SetVersion(v).SetOs("windows").SetArch("amd64").

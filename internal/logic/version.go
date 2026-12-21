@@ -713,6 +713,7 @@ func (l *VersionLogic) doPostCreateResources(resourceId string) {
 			}
 		}
 	}
+	cg.ResourceSummaryCache.Delete(cg.GetCacheKey(resourceId))
 }
 
 func (l *VersionLogic) GetProcessingStatus(ctx context.Context, key string) (misc.PollingStatus, error) {
@@ -1118,67 +1119,62 @@ func (l *VersionLogic) doGetLatestVersionInfo(resourceId, os, arch, channel stri
 		}
 	}
 
-	switch channel {
-	case types.ChannelStable.String():
-		if stable != nil {
-			return stable, nil
-		}
-	case types.ChannelBeta.String():
-		v, err := l.doCompare(stable, beta)
-		if err != nil {
-			l.logger.Error("failed to compare stable version",
-				zap.Any("stable", stable),
-				zap.Any("beta", beta),
-			)
-			v = beta
-		}
-		if v != nil {
-			return v, nil
-		}
-	case types.ChannelAlpha.String():
-		v, err := l.doCompare(stable, beta, alpha)
-		if err != nil {
-			l.logger.Error("failed to compare stable version",
-				zap.Any("stable", stable),
-				zap.Any("beta", beta),
-				zap.Any("alpha", alpha),
-			)
-			v = alpha
-		}
-		if v != nil {
-			return v, nil
-		}
+	v, ok := l.resolveChannel(channel, stable, beta, alpha)
+	if !ok {
+		l.logger.Error("failed to compare stable version",
+			zap.String("channel", channel),
+			zap.Any("stable", stable),
+			zap.Any("beta", beta),
+			zap.Any("alpha", alpha),
+		)
 	}
-
+	if v != nil {
+		return v, nil
+	}
 	return nil, errs.ErrResourceNotFound
 }
 
-func (l *VersionLogic) doCompare(args ...*LatestVersionInfo) (*LatestVersionInfo, error) {
-	var r *LatestVersionInfo
-	for i := range args {
-		info := args[i]
-		if info == nil {
-			continue
+// resolveChannel returns the version users of the channel get, given the latest version
+// of each channel: beta gets the greater of stable and beta, alpha the greatest of the
+// three. When two of the names do not compare, the channel gets its own and ok is false.
+func (l *VersionLogic) resolveChannel(channel string, stable, beta, alpha *LatestVersionInfo) (*LatestVersionInfo, bool) {
+	switch channel {
+	case types.ChannelStable.String():
+		return stable, true
+	case types.ChannelBeta.String():
+		if v, ok := l.greatestVersion(stable, beta); ok {
+			return v, true
 		}
-		if r == nil {
+		return beta, false
+	case types.ChannelAlpha.String():
+		if v, ok := l.greatestVersion(stable, beta, alpha); ok {
+			return v, true
+		}
+		return alpha, false
+	}
+	return nil, true
+}
+
+// greatestVersion returns the greatest of the versions, nil ones skipped, and false when
+// two of them do not compare.
+func (l *VersionLogic) greatestVersion(infos ...*LatestVersionInfo) (*LatestVersionInfo, bool) {
+	var r *LatestVersionInfo
+	for _, info := range infos {
+		switch {
+		case info == nil:
+		case r == nil:
 			r = info
-		} else {
-			result := l.comparator.Compare(r.VersionName, info.VersionName)
-			if !result.Comparable {
-				err := errors.New("failed to compare versions")
-				l.logger.Error("Failed to compare versions",
-					zap.Any("previous version", r),
-					zap.Any("current version", info),
-					zap.Error(err),
-				)
-				return nil, err
+		default:
+			c := l.comparator.Compare(r.VersionName, info.VersionName)
+			if !c.Comparable {
+				return nil, false
 			}
-			if result.Result == vercomp.Less {
+			if c.Result == vercomp.Less {
 				r = info
 			}
 		}
 	}
-	return r, nil
+	return r, true
 }
 
 func (l *VersionLogic) cleanRootStoragePath(p string) string {

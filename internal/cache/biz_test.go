@@ -33,6 +33,7 @@ func TestVersionCacheGroupHoldsAThousandEntriesEach(t *testing.T) {
 	requireHolds(t, "multi version info", g.MultiVersionInfoCache, &model.MultiVersionInfo{}, 1000)
 	requireHolds(t, "resource info", g.ResourceInfoCache, &ent.Resource{}, 1000)
 	requireHolds(t, "platform update type", g.PlatformUpdateTypeCache, map[model.Platform]types.Update{}, 1000)
+	requireHolds(t, "resource summary", g.ResourceSummaryCache, &model.ResourceSummary{}, 1000)
 }
 
 // A full storage weighs more than its compressed file hashes byte slice.
@@ -77,7 +78,7 @@ func TestCollectorExportsEveryCache(t *testing.T) {
 		values[f.GetName()] = byCache
 	}
 	require.Len(t, values, len(cacheDescs))
-	require.Len(t, values["resource_cache_entries"], 7)
+	require.Len(t, values["resource_cache_entries"], 8)
 	require.Equal(t, 1.0, values["resource_cache_entries"]["multi_version_info"])
 	require.Equal(t, 1.0, values["resource_cache_hits"]["multi_version_info"])
 	require.Equal(t, 1.0, values["resource_cache_misses"]["multi_version_info"])

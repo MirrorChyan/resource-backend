@@ -176,6 +176,8 @@ func (h *VersionHandler) Register(r fiber.Router) {
 	// for daily active user
 	dau := middleware.NewDailyActiveUserRecorder(h.versionLogic.GetRedisClient())
 
+	// for the site, which shows versions and is no client: it records no daily active user
+	r.Get("/resources/summary", h.GetSummaries)
 	r.Get("/resources/:rid/latest", dau, h.GetLatest)
 	r.Head("/resources/download/:key", h.HeadDownloadInfo)
 	r.Get("/resources/download/:key", h.RedirectToDownload)
@@ -301,6 +303,47 @@ func (h *VersionHandler) doHandleGetLatestParam(c *fiber.Ctx) (*GetLatestVersion
 	}
 
 	return &req, nil
+}
+
+// maxSummaryResources bounds the resources one summary request asks for.
+const maxSummaryResources = 200
+
+// GetSummaries returns the latest version of each channel of the resources rids lists,
+// comma separated; the resources that are not served are left out.
+func (h *VersionHandler) GetSummaries(c *fiber.Ctx) error {
+	ids, err := parseSummaryIDs(c.Query("rids"))
+	if err != nil {
+		return err
+	}
+	data, err := h.versionLogic.GetResourceSummaries(c.UserContext(), ids)
+	if err != nil {
+		return err
+	}
+	return c.JSON(response.Success(data))
+}
+
+// parseSummaryIDs splits the list, skipping blanks and repeats. The ids are copied: fiber
+// reuses the request's memory after the handler returns.
+func parseSummaryIDs(raw string) ([]string, error) {
+	var (
+		ids  []string
+		seen = make(map[string]struct{})
+	)
+	for id := range strings.SplitSeq(raw, ",") {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, strings.Clone(id))
+	}
+	if len(ids) == 0 || len(ids) > maxSummaryResources {
+		return nil, errs.ErrInvalidParams
+	}
+	return ids, nil
 }
 
 func (h *VersionHandler) GetLatest(c *fiber.Ctx) error {

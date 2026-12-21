@@ -28,6 +28,7 @@ func newTestCacheGroup() *cache.MultiCacheGroup {
 		ResourceInfoCache:          cache.NewCache[string, *ent.Resource](-1, 1024),
 		PlatformUpdateTypeCache:    cache.NewCache[string, map[model.Platform]types.Update](-1, 1024),
 		AppMetaCache:               cache.NewCache[string, *ent.StorageAppMeta](-1, 1024),
+		ResourceSummaryCache:       cache.NewCache[string, *model.ResourceSummary](-1, 1024),
 	}
 }
 
