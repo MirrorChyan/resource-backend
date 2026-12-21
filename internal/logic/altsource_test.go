@@ -38,23 +38,32 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/repo"
 )
 
-// validationService refuses the cdks of refused with their message.
+// validationService stands in for the cdk service, refusing a cdk with its message: /cdk
+// refuses the cdks of refused, and /download only those of exhausted, out of downloads for
+// the day.
 type validationService struct {
 	*httptest.Server
-	requests atomic.Int32
-	last     atomic.Pointer[model.DownloadValidateCDKRequest]
-	refused  map[string]string
+	requests  atomic.Int32
+	downloads atomic.Int32
+	last      atomic.Pointer[model.DownloadValidateCDKRequest]
+	refused   map[string]string
+	exhausted map[string]string
 }
 
-func newValidationService(t *testing.T, refused map[string]string) *validationService {
+func newValidationService(t *testing.T, refused, exhausted map[string]string) *validationService {
 	t.Helper()
-	s := &validationService{refused: refused}
+	s := &validationService{refused: refused, exhausted: exhausted}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.requests.Add(1)
 		var req model.DownloadValidateCDKRequest
 		_ = sonic.ConfigDefault.NewDecoder(r.Body).Decode(&req)
 		s.last.Store(&req)
-		if msg, ok := s.refused[req.CDK]; ok {
+		refused := s.refused
+		if r.URL.Path == "/download" {
+			s.downloads.Add(1)
+			refused = s.exhausted
+		}
+		if msg, ok := refused[req.CDK]; ok {
 			_, _ = w.Write([]byte(`{"code":7001,"msg":"` + msg + `"}`))
 			return
 		}
@@ -216,11 +225,14 @@ func TestIOSUpload(t *testing.T) {
 	require.Equal(t, testIcon(t), icon)
 
 	_, err = uploadIPA(t, l, "v2", "stable", testIPA(t, "1.2", "34"))
-	require.ErrorContains(t, err, "bump CFBundleShortVersionString or CFBundleVersion")
-	// another channel has no package of them yet
+	require.ErrorContains(t, err, "raise CFBundleShortVersionString")
+	// signing tools would not offer a new build of the installed version
+	_, err = uploadIPA(t, l, "v3", "stable", testIPA(t, "1.2", "35"))
+	require.ErrorContains(t, err, "raise CFBundleShortVersionString")
+	// another channel has no package of it yet
 	_, err = uploadIPA(t, l, "v2-beta", "beta", testIPA(t, "1.2", "34"))
 	require.NoError(t, err)
-	_, err = uploadIPA(t, l, "v3", "stable", testIPA(t, "1.2", "35"))
+	_, err = uploadIPA(t, l, "v4", "stable", testIPA(t, "1.3", "35"))
 	require.NoError(t, err)
 }
 
@@ -248,7 +260,7 @@ func altSourceRequest(cdk, channel string) AltSourceRequest {
 
 func TestAltSource(t *testing.T) {
 	ctx := context.Background()
-	svc := newValidationService(t, map[string]string{"expired": "CDK 已过期"})
+	svc := newValidationService(t, map[string]string{"expired": "CDK 已过期"}, nil)
 	useAltSourceConfig(t, svc)
 	a, client := newAltSourceTestLogic(t)
 	ios, _ := seedIOSApp(t, a, client)
@@ -326,7 +338,8 @@ func TestAltSource(t *testing.T) {
 		n := svc.requests.Load()
 		source, err := a.GetSource(ctx, altSourceRequest("public", "stable"))
 		require.NoError(t, err)
-		require.Len(t, source.Apps, 1)
+		require.Empty(t, source.Apps, "it lists no app that it cannot download")
+		require.Equal(t, misc.PublicCDKNotDownloadableError.Message(), source.Subtitle)
 		_, err = a.GetDownloadLocation(ctx, AltSourceDownloadRequest{ResourceID: "res", CDK: "public", StorageID: ios.ID})
 		require.Equal(t, misc.PublicCDKNotDownloadableError, err)
 		require.Equal(t, n, svc.requests.Load(), "an open-access cdk reaches no validation service")
@@ -354,7 +367,10 @@ func TestAltSource(t *testing.T) {
 
 func TestAltSourceDownload(t *testing.T) {
 	ctx := context.Background()
-	svc := newValidationService(t, map[string]string{"expired": "CDK 已过期"})
+	svc := newValidationService(t,
+		map[string]string{"expired": "CDK 已过期"},
+		map[string]string{"exhausted": "今日下载次数已用完"},
+	)
 	useAltSourceConfig(t, svc)
 	a, client := newAltSourceTestLogic(t)
 	ios, windows := seedIOSApp(t, a, client)
@@ -372,12 +388,27 @@ func TestAltSourceDownload(t *testing.T) {
 	rel, err := filepath.Rel(a.v.storageLogic.OSSDir, ios.PackagePath)
 	require.NoError(t, err)
 	require.True(t, strings.HasPrefix(location, "https://cdn.example.com/"+filepath.ToSlash(rel)+"?auth_key="), location)
+	require.Equal(t, n+2, svc.requests.Load(), "the cdk is validated, then the download counted")
+	require.EqualValues(t, 1, svc.downloads.Load())
 	require.Equal(t, &model.DownloadValidateCDKRequest{
 		CDK: "good", Resource: "res", UA: "SideStore", IP: "1.2.3.4", Version: "v1", Filesize: ios.FileSize,
 	}, svc.last.Load(), "the download is counted like the one of a download key")
 
+	// the cdk is validated like the one of /latest, before the download is counted
 	_, err = a.GetDownloadLocation(ctx, AltSourceDownloadRequest{ResourceID: "res", CDK: "expired", StorageID: ios.ID})
 	require.ErrorContains(t, err, "CDK 已过期")
+	require.EqualValues(t, 1, svc.downloads.Load(), "a refused cdk counts no download")
+
+	_, err = a.GetDownloadLocation(ctx, AltSourceDownloadRequest{ResourceID: "res", CDK: "exhausted", StorageID: ios.ID})
+	require.ErrorContains(t, err, "今日下载次数已用完")
+
+	// unlike a source, a download is refused for a failure of the validation service
+	config.GConfig.Auth.CDKValidationURL = "http://127.0.0.1:1/cdk"
+	downloads := svc.downloads.Load()
+	_, err = a.GetDownloadLocation(ctx, AltSourceDownloadRequest{ResourceID: "res", CDK: "good", StorageID: ios.ID})
+	require.Error(t, err)
+	require.Equal(t, downloads, svc.downloads.Load())
+	config.GConfig.Auth.CDKValidationURL = svc.URL + "/cdk"
 
 	icon, err := a.GetIcon(ctx, "res", ios.ID)
 	require.NoError(t, err)

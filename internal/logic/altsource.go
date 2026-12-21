@@ -173,11 +173,11 @@ func (l *AltSourceLogic) GetSource(ctx context.Context, req AltSourceRequest) (*
 }
 
 // cdkRefusal returns why the cdk is refused, "" when it is not. A failure of the service
-// refuses nothing: the download is checked again.
+// refuses nothing: GetDownloadLocation validates the cdk again.
 func (l *AltSourceLogic) cdkRefusal(ctx context.Context, req AltSourceRequest) string {
-	// its downloads are refused
+	// an open-access cdk would list an app that it cannot download
 	if _, ok := publiccdk.Match(req.CDK, req.ResourceID); ok {
-		return ""
+		return misc.PublicCDKNotDownloadableError.Message()
 	}
 	var (
 		rdb = l.v.rdb
@@ -244,6 +244,9 @@ type AltSourceDownloadRequest struct {
 
 // GetDownloadLocation redeems the download like a download key. Its link stays valid as
 // long as the package is kept: a signing tool may download what a source lists days later.
+//
+// The link stands in for a download key, so the cdk is validated first, as /latest does
+// before it gives out one. A failure of the validation service refuses the download.
 func (l *AltSourceLogic) GetDownloadLocation(ctx context.Context, req AltSourceDownloadRequest) (string, error) {
 	pkg, err := l.platformPackage(ctx, req.ResourceID, req.StorageID)
 	if err != nil {
@@ -251,7 +254,15 @@ func (l *AltSourceLogic) GetDownloadLocation(ctx context.Context, req AltSourceD
 	}
 	mode := misc.CDKModeNormal
 	if _, ok := publiccdk.Match(req.CDK, req.ResourceID); ok {
+		// redeemDistribute refuses it before the validation service
 		mode = misc.CDKModePublic
+	} else if _, err := l.v.ValidateCDK(ValidateCDKRequest{
+		CDK:      req.CDK,
+		Resource: req.ResourceID,
+		UA:       req.UA,
+		IP:       req.IP,
+	}); err != nil {
+		return "", err
 	}
 	return l.v.redeemDistribute(ctx, &DistributeInfo{
 		CDK:      req.CDK,

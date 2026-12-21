@@ -23,7 +23,7 @@ func Error(c *fiber.Ctx, err error) error {
 		zap.L().Error("unexpected error",
 			zap.Error(err),
 			zap.String("method", c.Method()),
-			zap.String("path", c.Path()),
+			zap.String("path", MaskAltSourceCDK(c.Path())),
 		)
 		resp := response.UnexpectedError()
 		return c.Status(fiber.StatusInternalServerError).JSON(resp)

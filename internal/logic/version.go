@@ -338,8 +338,9 @@ func checkIOSUpload(ut types.Update, arch, filename string) error {
 	return nil
 }
 
-// doVerifyIPA refuses the versions of the latest package of the channel: signing tools
-// would not take them for an update.
+// doVerifyIPA refuses the CFBundleShortVersionString of the latest package of the channel,
+// whatever its CFBundleVersion: signing tools such as SideStore tell an update by that
+// version alone, so they would not offer a new build of it to the installed app.
 func (l *VersionLogic) doVerifyIPA(ctx context.Context, ut types.Update, resourceId, channel, arch, source string) error {
 	if err := checkIOSUpload(ut, arch, source); err != nil {
 		return err
@@ -370,10 +371,11 @@ func (l *VersionLogic) doVerifyIPA(ctx context.Context, ut types.Update, resourc
 		if err != nil {
 			return err
 		}
-		if meta.Version == app.Version && meta.Build == app.Build {
+		if meta.Version == app.Version {
 			return errs.NewUnchecked(fmt.Sprintf(
-				"the IPA has version %s (%s) like %s, the latest %s version: bump CFBundleShortVersionString or CFBundleVersion",
-				app.Version, app.Build, v.VersionName, channel,
+				"the IPA has version %s like %s, the latest %s version: raise CFBundleShortVersionString, "+
+					"as signing tools offer no update for a new CFBundleVersion alone",
+				app.Version, v.VersionName, channel,
 			))
 		}
 	}
