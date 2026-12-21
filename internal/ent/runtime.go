@@ -9,6 +9,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/ent/resourceplatformconfig"
 	"github.com/MirrorChyan/resource-backend/internal/ent/schema"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storage"
+	"github.com/MirrorChyan/resource-backend/internal/ent/storageappmeta"
 	"github.com/MirrorChyan/resource-backend/internal/ent/version"
 )
 
@@ -84,6 +85,28 @@ func init() {
 	storageDescCreatedAt := storageFields[8].Descriptor()
 	// storage.DefaultCreatedAt holds the default value on creation for the created_at field.
 	storage.DefaultCreatedAt = storageDescCreatedAt.Default.(func() time.Time)
+	storageappmetaFields := schema.StorageAppMeta{}.Fields()
+	_ = storageappmetaFields
+	// storageappmetaDescBundleID is the schema descriptor for bundle_id field.
+	storageappmetaDescBundleID := storageappmetaFields[1].Descriptor()
+	// storageappmeta.BundleIDValidator is a validator for the "bundle_id" field. It is called by the builders before save.
+	storageappmeta.BundleIDValidator = storageappmetaDescBundleID.Validators[0].(func(string) error)
+	// storageappmetaDescVersion is the schema descriptor for version field.
+	storageappmetaDescVersion := storageappmetaFields[2].Descriptor()
+	// storageappmeta.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	storageappmeta.VersionValidator = storageappmetaDescVersion.Validators[0].(func(string) error)
+	// storageappmetaDescBuild is the schema descriptor for build field.
+	storageappmetaDescBuild := storageappmetaFields[3].Descriptor()
+	// storageappmeta.BuildValidator is a validator for the "build" field. It is called by the builders before save.
+	storageappmeta.BuildValidator = storageappmetaDescBuild.Validators[0].(func(string) error)
+	// storageappmetaDescMinOsVersion is the schema descriptor for min_os_version field.
+	storageappmetaDescMinOsVersion := storageappmetaFields[4].Descriptor()
+	// storageappmeta.DefaultMinOsVersion holds the default value on creation for the min_os_version field.
+	storageappmeta.DefaultMinOsVersion = storageappmetaDescMinOsVersion.Default.(string)
+	// storageappmetaDescCreatedAt is the schema descriptor for created_at field.
+	storageappmetaDescCreatedAt := storageappmetaFields[8].Descriptor()
+	// storageappmeta.DefaultCreatedAt holds the default value on creation for the created_at field.
+	storageappmeta.DefaultCreatedAt = storageappmetaDescCreatedAt.Default.(func() time.Time)
 	versionFields := schema.Version{}.Fields()
 	_ = versionFields
 	// versionDescName is the schema descriptor for name field.

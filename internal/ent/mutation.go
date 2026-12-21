@@ -15,6 +15,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/ent/resource"
 	"github.com/MirrorChyan/resource-backend/internal/ent/resourceplatformconfig"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storage"
+	"github.com/MirrorChyan/resource-backend/internal/ent/storageappmeta"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storagefilehash"
 	"github.com/MirrorChyan/resource-backend/internal/ent/version"
 )
@@ -31,6 +32,7 @@ const (
 	TypeResource               = "Resource"
 	TypeResourcePlatformConfig = "ResourcePlatformConfig"
 	TypeStorage                = "Storage"
+	TypeStorageAppMeta         = "StorageAppMeta"
 	TypeStorageFileHash        = "StorageFileHash"
 	TypeVersion                = "Version"
 )
@@ -1508,6 +1510,8 @@ type StorageMutation struct {
 	clearedold_version  bool
 	file_hash           *int
 	clearedfile_hash    bool
+	app_meta            *int
+	clearedapp_meta     bool
 	done                bool
 	oldValue            func(context.Context) (*Storage, error)
 	predicates          []predicate.Storage
@@ -2161,6 +2165,45 @@ func (m *StorageMutation) ResetFileHash() {
 	m.clearedfile_hash = false
 }
 
+// SetAppMetaID sets the "app_meta" edge to the StorageAppMeta entity by id.
+func (m *StorageMutation) SetAppMetaID(id int) {
+	m.app_meta = &id
+}
+
+// ClearAppMeta clears the "app_meta" edge to the StorageAppMeta entity.
+func (m *StorageMutation) ClearAppMeta() {
+	m.clearedapp_meta = true
+}
+
+// AppMetaCleared reports if the "app_meta" edge to the StorageAppMeta entity was cleared.
+func (m *StorageMutation) AppMetaCleared() bool {
+	return m.clearedapp_meta
+}
+
+// AppMetaID returns the "app_meta" edge ID in the mutation.
+func (m *StorageMutation) AppMetaID() (id int, exists bool) {
+	if m.app_meta != nil {
+		return *m.app_meta, true
+	}
+	return
+}
+
+// AppMetaIDs returns the "app_meta" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// AppMetaID instead. It exists only for internal usage by the builders.
+func (m *StorageMutation) AppMetaIDs() (ids []int) {
+	if id := m.app_meta; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetAppMeta resets all changes to the "app_meta" edge.
+func (m *StorageMutation) ResetAppMeta() {
+	m.app_meta = nil
+	m.clearedapp_meta = false
+}
+
 // Where appends a list predicates to the StorageMutation builder.
 func (m *StorageMutation) Where(ps ...predicate.Storage) {
 	m.predicates = append(m.predicates, ps...)
@@ -2489,7 +2532,7 @@ func (m *StorageMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *StorageMutation) AddedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.version != nil {
 		edges = append(edges, storage.EdgeVersion)
 	}
@@ -2498,6 +2541,9 @@ func (m *StorageMutation) AddedEdges() []string {
 	}
 	if m.file_hash != nil {
 		edges = append(edges, storage.EdgeFileHash)
+	}
+	if m.app_meta != nil {
+		edges = append(edges, storage.EdgeAppMeta)
 	}
 	return edges
 }
@@ -2518,13 +2564,17 @@ func (m *StorageMutation) AddedIDs(name string) []ent.Value {
 		if id := m.file_hash; id != nil {
 			return []ent.Value{*id}
 		}
+	case storage.EdgeAppMeta:
+		if id := m.app_meta; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *StorageMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	return edges
 }
 
@@ -2536,7 +2586,7 @@ func (m *StorageMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *StorageMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.clearedversion {
 		edges = append(edges, storage.EdgeVersion)
 	}
@@ -2545,6 +2595,9 @@ func (m *StorageMutation) ClearedEdges() []string {
 	}
 	if m.clearedfile_hash {
 		edges = append(edges, storage.EdgeFileHash)
+	}
+	if m.clearedapp_meta {
+		edges = append(edges, storage.EdgeAppMeta)
 	}
 	return edges
 }
@@ -2559,6 +2612,8 @@ func (m *StorageMutation) EdgeCleared(name string) bool {
 		return m.clearedold_version
 	case storage.EdgeFileHash:
 		return m.clearedfile_hash
+	case storage.EdgeAppMeta:
+		return m.clearedapp_meta
 	}
 	return false
 }
@@ -2575,6 +2630,9 @@ func (m *StorageMutation) ClearEdge(name string) error {
 		return nil
 	case storage.EdgeFileHash:
 		m.ClearFileHash()
+		return nil
+	case storage.EdgeAppMeta:
+		m.ClearAppMeta()
 		return nil
 	}
 	return fmt.Errorf("unknown Storage unique edge %s", name)
@@ -2593,8 +2651,864 @@ func (m *StorageMutation) ResetEdge(name string) error {
 	case storage.EdgeFileHash:
 		m.ResetFileHash()
 		return nil
+	case storage.EdgeAppMeta:
+		m.ResetAppMeta()
+		return nil
 	}
 	return fmt.Errorf("unknown Storage edge %s", name)
+}
+
+// StorageAppMetaMutation represents an operation that mutates the StorageAppMeta nodes in the graph.
+type StorageAppMetaMutation struct {
+	config
+	op                 Op
+	typ                string
+	id                 *int
+	bundle_id          *string
+	version            *string
+	build              *string
+	min_os_version     *string
+	entitlements       *[]string
+	appendentitlements []string
+	privacy            *map[string]string
+	icon               *[]byte
+	created_at         *time.Time
+	clearedFields      map[string]struct{}
+	storage            *int
+	clearedstorage     bool
+	done               bool
+	oldValue           func(context.Context) (*StorageAppMeta, error)
+	predicates         []predicate.StorageAppMeta
+}
+
+var _ ent.Mutation = (*StorageAppMetaMutation)(nil)
+
+// storageappmetaOption allows management of the mutation configuration using functional options.
+type storageappmetaOption func(*StorageAppMetaMutation)
+
+// newStorageAppMetaMutation creates new mutation for the StorageAppMeta entity.
+func newStorageAppMetaMutation(c config, op Op, opts ...storageappmetaOption) *StorageAppMetaMutation {
+	m := &StorageAppMetaMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeStorageAppMeta,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withStorageAppMetaID sets the ID field of the mutation.
+func withStorageAppMetaID(id int) storageappmetaOption {
+	return func(m *StorageAppMetaMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *StorageAppMeta
+		)
+		m.oldValue = func(ctx context.Context) (*StorageAppMeta, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().StorageAppMeta.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withStorageAppMeta sets the old StorageAppMeta of the mutation.
+func withStorageAppMeta(node *StorageAppMeta) storageappmetaOption {
+	return func(m *StorageAppMetaMutation) {
+		m.oldValue = func(context.Context) (*StorageAppMeta, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m StorageAppMetaMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m StorageAppMetaMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *StorageAppMetaMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *StorageAppMetaMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().StorageAppMeta.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetStorageID sets the "storage_id" field.
+func (m *StorageAppMetaMutation) SetStorageID(i int) {
+	m.storage = &i
+}
+
+// StorageID returns the value of the "storage_id" field in the mutation.
+func (m *StorageAppMetaMutation) StorageID() (r int, exists bool) {
+	v := m.storage
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStorageID returns the old "storage_id" field's value of the StorageAppMeta entity.
+// If the StorageAppMeta object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StorageAppMetaMutation) OldStorageID(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStorageID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStorageID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStorageID: %w", err)
+	}
+	return oldValue.StorageID, nil
+}
+
+// ResetStorageID resets all changes to the "storage_id" field.
+func (m *StorageAppMetaMutation) ResetStorageID() {
+	m.storage = nil
+}
+
+// SetBundleID sets the "bundle_id" field.
+func (m *StorageAppMetaMutation) SetBundleID(s string) {
+	m.bundle_id = &s
+}
+
+// BundleID returns the value of the "bundle_id" field in the mutation.
+func (m *StorageAppMetaMutation) BundleID() (r string, exists bool) {
+	v := m.bundle_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBundleID returns the old "bundle_id" field's value of the StorageAppMeta entity.
+// If the StorageAppMeta object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StorageAppMetaMutation) OldBundleID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBundleID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBundleID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBundleID: %w", err)
+	}
+	return oldValue.BundleID, nil
+}
+
+// ResetBundleID resets all changes to the "bundle_id" field.
+func (m *StorageAppMetaMutation) ResetBundleID() {
+	m.bundle_id = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *StorageAppMetaMutation) SetVersion(s string) {
+	m.version = &s
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *StorageAppMetaMutation) Version() (r string, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the StorageAppMeta entity.
+// If the StorageAppMeta object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StorageAppMetaMutation) OldVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *StorageAppMetaMutation) ResetVersion() {
+	m.version = nil
+}
+
+// SetBuild sets the "build" field.
+func (m *StorageAppMetaMutation) SetBuild(s string) {
+	m.build = &s
+}
+
+// Build returns the value of the "build" field in the mutation.
+func (m *StorageAppMetaMutation) Build() (r string, exists bool) {
+	v := m.build
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBuild returns the old "build" field's value of the StorageAppMeta entity.
+// If the StorageAppMeta object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StorageAppMetaMutation) OldBuild(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBuild is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBuild requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBuild: %w", err)
+	}
+	return oldValue.Build, nil
+}
+
+// ResetBuild resets all changes to the "build" field.
+func (m *StorageAppMetaMutation) ResetBuild() {
+	m.build = nil
+}
+
+// SetMinOsVersion sets the "min_os_version" field.
+func (m *StorageAppMetaMutation) SetMinOsVersion(s string) {
+	m.min_os_version = &s
+}
+
+// MinOsVersion returns the value of the "min_os_version" field in the mutation.
+func (m *StorageAppMetaMutation) MinOsVersion() (r string, exists bool) {
+	v := m.min_os_version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMinOsVersion returns the old "min_os_version" field's value of the StorageAppMeta entity.
+// If the StorageAppMeta object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StorageAppMetaMutation) OldMinOsVersion(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMinOsVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMinOsVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMinOsVersion: %w", err)
+	}
+	return oldValue.MinOsVersion, nil
+}
+
+// ResetMinOsVersion resets all changes to the "min_os_version" field.
+func (m *StorageAppMetaMutation) ResetMinOsVersion() {
+	m.min_os_version = nil
+}
+
+// SetEntitlements sets the "entitlements" field.
+func (m *StorageAppMetaMutation) SetEntitlements(s []string) {
+	m.entitlements = &s
+	m.appendentitlements = nil
+}
+
+// Entitlements returns the value of the "entitlements" field in the mutation.
+func (m *StorageAppMetaMutation) Entitlements() (r []string, exists bool) {
+	v := m.entitlements
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEntitlements returns the old "entitlements" field's value of the StorageAppMeta entity.
+// If the StorageAppMeta object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StorageAppMetaMutation) OldEntitlements(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEntitlements is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEntitlements requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEntitlements: %w", err)
+	}
+	return oldValue.Entitlements, nil
+}
+
+// AppendEntitlements adds s to the "entitlements" field.
+func (m *StorageAppMetaMutation) AppendEntitlements(s []string) {
+	m.appendentitlements = append(m.appendentitlements, s...)
+}
+
+// AppendedEntitlements returns the list of values that were appended to the "entitlements" field in this mutation.
+func (m *StorageAppMetaMutation) AppendedEntitlements() ([]string, bool) {
+	if len(m.appendentitlements) == 0 {
+		return nil, false
+	}
+	return m.appendentitlements, true
+}
+
+// ResetEntitlements resets all changes to the "entitlements" field.
+func (m *StorageAppMetaMutation) ResetEntitlements() {
+	m.entitlements = nil
+	m.appendentitlements = nil
+}
+
+// SetPrivacy sets the "privacy" field.
+func (m *StorageAppMetaMutation) SetPrivacy(value map[string]string) {
+	m.privacy = &value
+}
+
+// Privacy returns the value of the "privacy" field in the mutation.
+func (m *StorageAppMetaMutation) Privacy() (r map[string]string, exists bool) {
+	v := m.privacy
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPrivacy returns the old "privacy" field's value of the StorageAppMeta entity.
+// If the StorageAppMeta object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StorageAppMetaMutation) OldPrivacy(ctx context.Context) (v map[string]string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPrivacy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPrivacy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPrivacy: %w", err)
+	}
+	return oldValue.Privacy, nil
+}
+
+// ResetPrivacy resets all changes to the "privacy" field.
+func (m *StorageAppMetaMutation) ResetPrivacy() {
+	m.privacy = nil
+}
+
+// SetIcon sets the "icon" field.
+func (m *StorageAppMetaMutation) SetIcon(b []byte) {
+	m.icon = &b
+}
+
+// Icon returns the value of the "icon" field in the mutation.
+func (m *StorageAppMetaMutation) Icon() (r []byte, exists bool) {
+	v := m.icon
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIcon returns the old "icon" field's value of the StorageAppMeta entity.
+// If the StorageAppMeta object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StorageAppMetaMutation) OldIcon(ctx context.Context) (v *[]byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIcon is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIcon requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIcon: %w", err)
+	}
+	return oldValue.Icon, nil
+}
+
+// ClearIcon clears the value of the "icon" field.
+func (m *StorageAppMetaMutation) ClearIcon() {
+	m.icon = nil
+	m.clearedFields[storageappmeta.FieldIcon] = struct{}{}
+}
+
+// IconCleared returns if the "icon" field was cleared in this mutation.
+func (m *StorageAppMetaMutation) IconCleared() bool {
+	_, ok := m.clearedFields[storageappmeta.FieldIcon]
+	return ok
+}
+
+// ResetIcon resets all changes to the "icon" field.
+func (m *StorageAppMetaMutation) ResetIcon() {
+	m.icon = nil
+	delete(m.clearedFields, storageappmeta.FieldIcon)
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *StorageAppMetaMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *StorageAppMetaMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the StorageAppMeta entity.
+// If the StorageAppMeta object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StorageAppMetaMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *StorageAppMetaMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// ClearStorage clears the "storage" edge to the Storage entity.
+func (m *StorageAppMetaMutation) ClearStorage() {
+	m.clearedstorage = true
+	m.clearedFields[storageappmeta.FieldStorageID] = struct{}{}
+}
+
+// StorageCleared reports if the "storage" edge to the Storage entity was cleared.
+func (m *StorageAppMetaMutation) StorageCleared() bool {
+	return m.clearedstorage
+}
+
+// StorageIDs returns the "storage" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// StorageID instead. It exists only for internal usage by the builders.
+func (m *StorageAppMetaMutation) StorageIDs() (ids []int) {
+	if id := m.storage; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetStorage resets all changes to the "storage" edge.
+func (m *StorageAppMetaMutation) ResetStorage() {
+	m.storage = nil
+	m.clearedstorage = false
+}
+
+// Where appends a list predicates to the StorageAppMetaMutation builder.
+func (m *StorageAppMetaMutation) Where(ps ...predicate.StorageAppMeta) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the StorageAppMetaMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *StorageAppMetaMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.StorageAppMeta, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *StorageAppMetaMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *StorageAppMetaMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (StorageAppMeta).
+func (m *StorageAppMetaMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *StorageAppMetaMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.storage != nil {
+		fields = append(fields, storageappmeta.FieldStorageID)
+	}
+	if m.bundle_id != nil {
+		fields = append(fields, storageappmeta.FieldBundleID)
+	}
+	if m.version != nil {
+		fields = append(fields, storageappmeta.FieldVersion)
+	}
+	if m.build != nil {
+		fields = append(fields, storageappmeta.FieldBuild)
+	}
+	if m.min_os_version != nil {
+		fields = append(fields, storageappmeta.FieldMinOsVersion)
+	}
+	if m.entitlements != nil {
+		fields = append(fields, storageappmeta.FieldEntitlements)
+	}
+	if m.privacy != nil {
+		fields = append(fields, storageappmeta.FieldPrivacy)
+	}
+	if m.icon != nil {
+		fields = append(fields, storageappmeta.FieldIcon)
+	}
+	if m.created_at != nil {
+		fields = append(fields, storageappmeta.FieldCreatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *StorageAppMetaMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case storageappmeta.FieldStorageID:
+		return m.StorageID()
+	case storageappmeta.FieldBundleID:
+		return m.BundleID()
+	case storageappmeta.FieldVersion:
+		return m.Version()
+	case storageappmeta.FieldBuild:
+		return m.Build()
+	case storageappmeta.FieldMinOsVersion:
+		return m.MinOsVersion()
+	case storageappmeta.FieldEntitlements:
+		return m.Entitlements()
+	case storageappmeta.FieldPrivacy:
+		return m.Privacy()
+	case storageappmeta.FieldIcon:
+		return m.Icon()
+	case storageappmeta.FieldCreatedAt:
+		return m.CreatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *StorageAppMetaMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case storageappmeta.FieldStorageID:
+		return m.OldStorageID(ctx)
+	case storageappmeta.FieldBundleID:
+		return m.OldBundleID(ctx)
+	case storageappmeta.FieldVersion:
+		return m.OldVersion(ctx)
+	case storageappmeta.FieldBuild:
+		return m.OldBuild(ctx)
+	case storageappmeta.FieldMinOsVersion:
+		return m.OldMinOsVersion(ctx)
+	case storageappmeta.FieldEntitlements:
+		return m.OldEntitlements(ctx)
+	case storageappmeta.FieldPrivacy:
+		return m.OldPrivacy(ctx)
+	case storageappmeta.FieldIcon:
+		return m.OldIcon(ctx)
+	case storageappmeta.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown StorageAppMeta field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *StorageAppMetaMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case storageappmeta.FieldStorageID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStorageID(v)
+		return nil
+	case storageappmeta.FieldBundleID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBundleID(v)
+		return nil
+	case storageappmeta.FieldVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case storageappmeta.FieldBuild:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBuild(v)
+		return nil
+	case storageappmeta.FieldMinOsVersion:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMinOsVersion(v)
+		return nil
+	case storageappmeta.FieldEntitlements:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEntitlements(v)
+		return nil
+	case storageappmeta.FieldPrivacy:
+		v, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPrivacy(v)
+		return nil
+	case storageappmeta.FieldIcon:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIcon(v)
+		return nil
+	case storageappmeta.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown StorageAppMeta field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *StorageAppMetaMutation) AddedFields() []string {
+	var fields []string
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *StorageAppMetaMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *StorageAppMetaMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown StorageAppMeta numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *StorageAppMetaMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(storageappmeta.FieldIcon) {
+		fields = append(fields, storageappmeta.FieldIcon)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *StorageAppMetaMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *StorageAppMetaMutation) ClearField(name string) error {
+	switch name {
+	case storageappmeta.FieldIcon:
+		m.ClearIcon()
+		return nil
+	}
+	return fmt.Errorf("unknown StorageAppMeta nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *StorageAppMetaMutation) ResetField(name string) error {
+	switch name {
+	case storageappmeta.FieldStorageID:
+		m.ResetStorageID()
+		return nil
+	case storageappmeta.FieldBundleID:
+		m.ResetBundleID()
+		return nil
+	case storageappmeta.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case storageappmeta.FieldBuild:
+		m.ResetBuild()
+		return nil
+	case storageappmeta.FieldMinOsVersion:
+		m.ResetMinOsVersion()
+		return nil
+	case storageappmeta.FieldEntitlements:
+		m.ResetEntitlements()
+		return nil
+	case storageappmeta.FieldPrivacy:
+		m.ResetPrivacy()
+		return nil
+	case storageappmeta.FieldIcon:
+		m.ResetIcon()
+		return nil
+	case storageappmeta.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown StorageAppMeta field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *StorageAppMetaMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.storage != nil {
+		edges = append(edges, storageappmeta.EdgeStorage)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *StorageAppMetaMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case storageappmeta.EdgeStorage:
+		if id := m.storage; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *StorageAppMetaMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *StorageAppMetaMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *StorageAppMetaMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedstorage {
+		edges = append(edges, storageappmeta.EdgeStorage)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *StorageAppMetaMutation) EdgeCleared(name string) bool {
+	switch name {
+	case storageappmeta.EdgeStorage:
+		return m.clearedstorage
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *StorageAppMetaMutation) ClearEdge(name string) error {
+	switch name {
+	case storageappmeta.EdgeStorage:
+		m.ClearStorage()
+		return nil
+	}
+	return fmt.Errorf("unknown StorageAppMeta unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *StorageAppMetaMutation) ResetEdge(name string) error {
+	switch name {
+	case storageappmeta.EdgeStorage:
+		m.ResetStorage()
+		return nil
+	}
+	return fmt.Errorf("unknown StorageAppMeta edge %s", name)
 }
 
 // StorageFileHashMutation represents an operation that mutates the StorageFileHash nodes in the graph.

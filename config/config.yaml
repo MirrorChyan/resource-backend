@@ -59,6 +59,10 @@ extra:
   #  download_redirect_prefix: "http://127.0.0.1:8000/resources/download"
   download_redirect_prefix: "1"
   cdn_prefix: "https://cdn.example.com"
+  # starts the links of an AltSource; empty takes the scheme and host of the request
+  public_base_url: "http://127.0.0.1:8000"
+  # stands in for an iOS app whose IPA has no icon
+  altsource_default_icon_url: ""
   #  [0-100] use wrr to distribute
   distribute_cdn_ratio: 70
   distribute_cdn_region: [ "default", "" ]

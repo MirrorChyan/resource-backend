@@ -60,6 +60,11 @@ type (
 		DistributeCdnRatio        int                      `mapstructure:"distribute_cdn_ratio"`
 		DistributeCdnRegion       []string                 `mapstructure:"distribute_cdn_region"`
 		Concurrency               int32                    `mapstructure:"concurrency"`
+		// PublicBaseURL starts the links of an AltSource, such as https://example.com/api;
+		// empty takes the scheme and host of the request
+		PublicBaseURL string `mapstructure:"public_base_url"`
+		// AltSourceDefaultIconURL stands in for an app whose IPA has no icon
+		AltSourceDefaultIconURL string `mapstructure:"altsource_default_icon_url"`
 	}
 
 	RobinServer struct {

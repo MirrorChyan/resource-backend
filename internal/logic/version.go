@@ -33,6 +33,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/pkg/archiver"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/filehash"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/fileops"
+	"github.com/MirrorChyan/resource-backend/internal/pkg/ipa"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/patcher"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/vercomp"
 	"github.com/MirrorChyan/resource-backend/internal/repo"
@@ -186,6 +187,11 @@ func (l *VersionLogic) CreatePreSignedUrl(ctx context.Context, param CreateVersi
 		)
 		return nil, err
 	}
+	if system == misc.OSiOS {
+		if err := checkIOSUpload(ut, arch, filename); err != nil {
+			return nil, err
+		}
+	}
 
 	if exists, err := l.ExistNameWithOSAndArch(ctx, ExistVersionNameWithOSAndArchParam{
 		ResourceId:  resourceId,
@@ -319,6 +325,63 @@ func (l *VersionLogic) doVerifyUploadFile(ut types.Update, source string) (types
 	}
 }
 
+func checkIOSUpload(ut types.Update, arch, filename string) error {
+	if arch != misc.IOSArch {
+		return errs.NewUnchecked(fmt.Sprintf("iOS packages are uploaded for %s, not %q", misc.IOSArch, arch))
+	}
+	if !strings.HasSuffix(strings.ToLower(filename), misc.IPASuffix) {
+		return errs.NewUnchecked(fmt.Sprintf("an iOS package must be an IPA, not %s", filepath.Base(filename)))
+	}
+	if ut != types.UpdateFull {
+		return errs.NewUnchecked(fmt.Sprintf("iOS packages are served full, but the platform serves %s updates", ut))
+	}
+	return nil
+}
+
+// doVerifyIPA refuses the CFBundleShortVersionString of the latest package of the channel,
+// whatever its CFBundleVersion: signing tools such as SideStore tell an update by that
+// version alone, so they would not offer a new build of it to the installed app.
+func (l *VersionLogic) doVerifyIPA(ctx context.Context, ut types.Update, resourceId, channel, arch, source string) error {
+	if err := checkIOSUpload(ut, arch, source); err != nil {
+		return err
+	}
+	app, err := ipa.Probe(source)
+	if errors.Is(err, ipa.ErrInvalid) {
+		return errs.NewUnchecked(err.Error())
+	}
+	if err != nil {
+		return err
+	}
+	latest, err := l.rawQuery.GetSpecifiedLatestVersion(resourceId, misc.OSiOS, arch)
+	if err != nil {
+		return err
+	}
+	for _, v := range latest {
+		if v.Channel != channel {
+			continue
+		}
+		full, err := l.getFullUpdateStorageByCache(ctx, v.VersionId, misc.OSiOS, arch)
+		if err != nil {
+			return err
+		}
+		meta, err := l.storageLogic.GetAppMeta(ctx, full.storage.ID)
+		if ent.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if meta.Version == app.Version {
+			return errs.NewUnchecked(fmt.Sprintf(
+				"the IPA has version %s like %s, the latest %s version: raise CFBundleShortVersionString, "+
+					"as signing tools offer no update for a new CFBundleVersion alone",
+				app.Version, v.VersionName, channel,
+			))
+		}
+	}
+	return nil
+}
+
 func (l *VersionLogic) ProcessCreateVersionCallback(ctx context.Context, param CreateVersionCallBackParam) (string, error) {
 	var (
 		resourceId = param.ResourceID
@@ -405,6 +468,12 @@ func (l *VersionLogic) ProcessCreateVersionCallback(ctx context.Context, param C
 		rollback()
 		return "", err
 	}
+	if system == misc.OSiOS {
+		if err := l.doVerifyIPA(ctx, ut, resourceId, channel, arch, source); err != nil {
+			rollback()
+			return "", err
+		}
+	}
 
 	// Save the inferred type before queuing, and keep it if queuing fails: the task must
 	// never run for a platform whose type is not saved yet, and a platform's type does
@@ -427,6 +496,12 @@ func (l *VersionLogic) ProcessCreateVersionCallback(ctx context.Context, param C
 			if fileType, err = l.doVerifyUploadFile(actual, source); err != nil {
 				rollback()
 				return "", err
+			}
+			if system == misc.OSiOS {
+				if err := checkIOSUpload(actual, arch, source); err != nil {
+					rollback()
+					return "", err
+				}
 			}
 		}
 	}
@@ -488,6 +563,7 @@ func (l *VersionLogic) DoProcessStorage(ctx context.Context,
 	versionName, channel, system, arch, dest string,
 	fileType types.FileType,
 	hashes map[string]string,
+	app *ipa.Info,
 ) error {
 
 	ph, size, err := l.doCalculatePackageHash(dest, resourceId, system, arch)
@@ -497,7 +573,7 @@ func (l *VersionLogic) DoProcessStorage(ctx context.Context,
 
 	_, err = l.storageLogic.CreateFullUpdateStorage(ctx, versionId,
 		system, arch, dest, fileType,
-		ph, size, hashes,
+		ph, size, hashes, app,
 	)
 	if err != nil {
 		l.logger.Error("Failed to create storage",
@@ -1170,16 +1246,29 @@ func (l *VersionLogic) GetDistributeURL(info *DistributeInfo) (string, error) {
 }
 
 func (l *VersionLogic) GetDistributeLocation(ctx context.Context, rk string) (string, error) {
+	info, err := l.loadDistributeInfo(ctx, rk)
+	if err != nil {
+		return "", err
+	}
+	return l.redeemDistribute(ctx, info)
+}
+
+func (l *VersionLogic) loadDistributeInfo(ctx context.Context, rk string) (*DistributeInfo, error) {
 	key := strings.Join([]string{misc.DispensePrefix, rk}, ":")
 	val, err := l.rdb.Get(ctx, key).Result()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	info := &DistributeInfo{}
-	err = sonic.UnmarshalString(val, info)
-	if err != nil {
-		return "", err
+	if err := sonic.UnmarshalString(val, info); err != nil {
+		return nil, err
 	}
+	return info, nil
+}
+
+// redeemDistribute has the download validation service count the download, and returns
+// the signed CDN URL.
+func (l *VersionLogic) redeemDistribute(ctx context.Context, info *DistributeInfo) (string, error) {
 	if err := l.checkNotBanned(ctx, info.Resource); err != nil {
 		return "", err
 	}
@@ -1201,6 +1290,9 @@ func (l *VersionLogic) GetDistributeLocation(ctx context.Context, rk string) (st
 		Version:  info.Version,
 		Filesize: info.Filesize,
 	})
+	if err != nil {
+		return "", err
+	}
 
 	var (
 		conf    = GConfig
@@ -1259,22 +1351,96 @@ func (l *VersionLogic) GetDistributeLocation(ctx context.Context, rk string) (st
 	return url, nil
 }
 
-func (l *VersionLogic) GetDownloadInfo(ctx context.Context, rk string) (map[string]string, error) {
-	key := strings.Join([]string{misc.DispensePrefix, rk}, ":")
-	val, err := l.rdb.Get(ctx, key).Result()
+// ValidateCDK returns when the cdk expires; a refusal is an errs.Error.
+func (l *VersionLogic) ValidateCDK(req ValidateCDKRequest) (int64, error) {
+
+	l.logger.Info("Validating CDK")
+
+	body, err := sonic.Marshal(req)
 	if err != nil {
-		return nil, err
+		l.logger.Error("Failed to marshal JSON",
+			zap.Error(err),
+		)
+		return 0, err
 	}
-	info := &DistributeInfo{}
-	err = sonic.UnmarshalString(val, info)
+
+	var (
+		conf    = GConfig
+		agent   = fiber.AcquireAgent()
+		request = agent.Request()
+		resp    = fasthttp.AcquireResponse()
+		result  ValidateResponse
+	)
+
+	defer func() {
+		fiber.ReleaseAgent(agent)
+		fasthttp.ReleaseResponse(resp)
+	}()
+
+	request.SetRequestURI(conf.Auth.CDKValidationURL)
+	request.Header.SetMethod(fiber.MethodPost)
+	request.Header.SetContentType(fiber.MIMEApplicationJSON)
+	request.SetBody(body)
+
+	if err := agent.Parse(); err != nil {
+		l.logger.Error("Failed to parse request",
+			zap.Error(err),
+		)
+		return 0, err
+	}
+
+	if err := agent.Do(request, resp); err != nil {
+		l.logger.Error("Failed to send request",
+			zap.Error(err),
+		)
+		return 0, err
+	}
+
+	if err := sonic.Unmarshal(resp.Body(), &result); err != nil {
+		l.logger.Error("Failed to decode response",
+			zap.Error(err),
+		)
+		return 0, err
+	}
+
+	var (
+		code = result.Code
+		msg  = result.Msg
+	)
+	switch {
+	case code > 0:
+		l.logger.Info("cdk validation failed",
+			zap.Int("code", code),
+			zap.String("msg", msg),
+		)
+		return 0, errs.New(code, fiber.StatusForbidden, msg, nil)
+	case code < 0:
+		l.logger.Error("CDK validation failed",
+			zap.Int("code", code),
+			zap.String("msg", msg),
+		)
+		return 0, errors.New("unknown error")
+	}
+
+	l.logger.Info("CDK validation success")
+
+	return result.Data, nil
+}
+
+func (l *VersionLogic) GetDownloadInfo(ctx context.Context, rk string) (map[string]string, error) {
+	info, err := l.loadDistributeInfo(ctx, rk)
 	if err != nil {
 		return nil, err
 	}
 	if err := l.checkNotBanned(ctx, info.Resource); err != nil {
 		return nil, err
 	}
+	return downloadHeaders(info.RelPath, info.Filesize), nil
+}
+
+func downloadHeaders(relPath string, filesize int64) map[string]string {
 	var contentType = fiber.MIMEOctetStream
-	if ext := filepath.Ext(info.RelPath); ext != "" {
+	if ext := filepath.Ext(relPath); ext != "" {
 		// 只要两种其他的先留着
 		switch ext {
 		case misc.ZipSuffix:
@@ -1284,9 +1450,9 @@ func (l *VersionLogic) GetDownloadInfo(ctx context.Context, rk string) (map[stri
 		}
 	}
 	return map[string]string{
-		fiber.HeaderContentLength: strconv.FormatInt(info.Filesize, 10),
+		fiber.HeaderContentLength: strconv.FormatInt(filesize, 10),
 		fiber.HeaderContentType:   contentType,
-	}, nil
+	}
 }
 
 type fullStorageWithHashes struct {

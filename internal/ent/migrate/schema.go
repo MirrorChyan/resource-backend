@@ -98,6 +98,33 @@ var (
 			},
 		},
 	}
+	// StorageAppMetasColumns holds the columns for the "storage_app_metas" table.
+	StorageAppMetasColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "bundle_id", Type: field.TypeString},
+		{Name: "version", Type: field.TypeString},
+		{Name: "build", Type: field.TypeString},
+		{Name: "min_os_version", Type: field.TypeString, Default: ""},
+		{Name: "entitlements", Type: field.TypeJSON},
+		{Name: "privacy", Type: field.TypeJSON},
+		{Name: "icon", Type: field.TypeBytes, Nullable: true, SchemaType: map[string]string{"mysql": "mediumblob"}},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "storage_id", Type: field.TypeInt, Unique: true},
+	}
+	// StorageAppMetasTable holds the schema information for the "storage_app_metas" table.
+	StorageAppMetasTable = &schema.Table{
+		Name:       "storage_app_metas",
+		Columns:    StorageAppMetasColumns,
+		PrimaryKey: []*schema.Column{StorageAppMetasColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "storage_app_metas_storages_app_meta",
+				Columns:    []*schema.Column{StorageAppMetasColumns[9]},
+				RefColumns: []*schema.Column{StoragesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+	}
 	// StorageFileHashesColumns holds the columns for the "storage_file_hashes" table.
 	StorageFileHashesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -151,6 +178,7 @@ var (
 		ResourcesTable,
 		ResourcePlatformConfigsTable,
 		StoragesTable,
+		StorageAppMetasTable,
 		StorageFileHashesTable,
 		VersionsTable,
 	}
@@ -160,6 +188,10 @@ func init() {
 	ResourcePlatformConfigsTable.ForeignKeys[0].RefTable = ResourcesTable
 	StoragesTable.ForeignKeys[0].RefTable = VersionsTable
 	StoragesTable.ForeignKeys[1].RefTable = VersionsTable
+	StorageAppMetasTable.ForeignKeys[0].RefTable = StoragesTable
+	StorageAppMetasTable.Annotation = &entsql.Annotation{
+		Table: "storage_app_metas",
+	}
 	StorageFileHashesTable.ForeignKeys[0].RefTable = StoragesTable
 	StorageFileHashesTable.Annotation = &entsql.Annotation{
 		Table: "storage_file_hashes",

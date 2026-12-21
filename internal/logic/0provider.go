@@ -9,5 +9,6 @@ var Provider = wire.NewSet(
 	NewResourceLogic,
 	NewVersionLogic,
 	NewStorageLogic,
+	NewAltSourceLogic,
 	dispense.NewDistributeLogic,
 )

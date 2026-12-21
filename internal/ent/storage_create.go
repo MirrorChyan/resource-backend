@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storage"
+	"github.com/MirrorChyan/resource-backend/internal/ent/storageappmeta"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storagefilehash"
 	"github.com/MirrorChyan/resource-backend/internal/ent/version"
 )
@@ -193,6 +194,25 @@ func (_c *StorageCreate) SetNillableFileHashID(id *int) *StorageCreate {
 // SetFileHash sets the "file_hash" edge to the StorageFileHash entity.
 func (_c *StorageCreate) SetFileHash(v *StorageFileHash) *StorageCreate {
 	return _c.SetFileHashID(v.ID)
+}
+
+// SetAppMetaID sets the "app_meta" edge to the StorageAppMeta entity by ID.
+func (_c *StorageCreate) SetAppMetaID(id int) *StorageCreate {
+	_c.mutation.SetAppMetaID(id)
+	return _c
+}
+
+// SetNillableAppMetaID sets the "app_meta" edge to the StorageAppMeta entity by ID if the given value is not nil.
+func (_c *StorageCreate) SetNillableAppMetaID(id *int) *StorageCreate {
+	if id != nil {
+		_c = _c.SetAppMetaID(*id)
+	}
+	return _c
+}
+
+// SetAppMeta sets the "app_meta" edge to the StorageAppMeta entity.
+func (_c *StorageCreate) SetAppMeta(v *StorageAppMeta) *StorageCreate {
+	return _c.SetAppMetaID(v.ID)
 }
 
 // Mutation returns the StorageMutation object of the builder.
@@ -381,6 +401,22 @@ func (_c *StorageCreate) createSpec() (*Storage, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(storagefilehash.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.AppMetaIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   storage.AppMetaTable,
+			Columns: []string{storage.AppMetaColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(storageappmeta.FieldID, field.TypeInt),
 			},
 		}
 		for _, k := range nodes {

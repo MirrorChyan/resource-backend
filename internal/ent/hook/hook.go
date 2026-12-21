@@ -45,6 +45,18 @@ func (f StorageFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, err
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.StorageMutation", m)
 }
 
+// The StorageAppMetaFunc type is an adapter to allow the use of ordinary
+// function as StorageAppMeta mutator.
+type StorageAppMetaFunc func(context.Context, *ent.StorageAppMetaMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f StorageAppMetaFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.StorageAppMetaMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.StorageAppMetaMutation", m)
+}
+
 // The StorageFileHashFunc type is an adapter to allow the use of ordinary
 // function as StorageFileHash mutator.
 type StorageFileHashFunc func(context.Context, *ent.StorageFileHashMutation) (ent.Value, error)

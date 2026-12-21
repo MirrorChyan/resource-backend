@@ -11,6 +11,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/model"
 	"github.com/MirrorChyan/resource-backend/internal/model/types"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/filehash"
+	"github.com/MirrorChyan/resource-backend/internal/pkg/ipa"
 )
 
 type Storage struct {
@@ -27,6 +28,7 @@ func (r *Storage) CreateFullUpdateStorage(ctx context.Context, verID int,
 	os, arch, path, hash string, fileType types.FileType,
 	size int64,
 	fileHashes map[string]string,
+	app *ipa.Info,
 ) (*ent.Storage, error) {
 	encoded, err := filehash.EncodeHashes(fileHashes)
 	if err != nil {
@@ -49,6 +51,9 @@ func (r *Storage) CreateFullUpdateStorage(ctx context.Context, verID int,
 			return err
 		}
 		if err := r.SaveFileHashes(ctx, tx, st.ID, encoded); err != nil {
+			return err
+		}
+		if err := r.saveAppMeta(ctx, tx, st.ID, app); err != nil {
 			return err
 		}
 		created = st

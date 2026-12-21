@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MirrorChyan/resource-backend/internal/config"
 	"github.com/MirrorChyan/resource-backend/internal/ent"
 	. "github.com/MirrorChyan/resource-backend/internal/logic/misc"
 	"github.com/MirrorChyan/resource-backend/internal/middleware"
@@ -15,9 +14,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/pkg/publiccdk"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/validator"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/vercomp"
-	"github.com/bytedance/sonic"
 	"github.com/redis/go-redis/v9"
-	"github.com/valyala/fasthttp"
 
 	"github.com/MirrorChyan/resource-backend/internal/logic"
 	. "github.com/MirrorChyan/resource-backend/internal/model"
@@ -27,24 +24,27 @@ import (
 )
 
 type VersionHandler struct {
-	logger        *zap.Logger
-	resourceLogic *logic.ResourceLogic
-	versionLogic  *logic.VersionLogic
-	verComparator *vercomp.VersionComparator
-	collect       func(string, string, string)
+	logger         *zap.Logger
+	resourceLogic  *logic.ResourceLogic
+	versionLogic   *logic.VersionLogic
+	altSourceLogic *logic.AltSourceLogic
+	verComparator  *vercomp.VersionComparator
+	collect        func(string, string, string)
 }
 
 func NewVersionHandler(
 	logger *zap.Logger,
 	resourceLogic *logic.ResourceLogic,
 	versionLogic *logic.VersionLogic,
+	altSourceLogic *logic.AltSourceLogic,
 	verComparator *vercomp.VersionComparator,
 ) *VersionHandler {
 	handler := &VersionHandler{
-		logger:        logger,
-		resourceLogic: resourceLogic,
-		versionLogic:  versionLogic,
-		verComparator: verComparator,
+		logger:         logger,
+		resourceLogic:  resourceLogic,
+		versionLogic:   versionLogic,
+		altSourceLogic: altSourceLogic,
+		verComparator:  verComparator,
 	}
 
 	handler.collect = handler.getCollector()
@@ -180,6 +180,8 @@ func (h *VersionHandler) Register(r fiber.Router) {
 	r.Head("/resources/download/:key", h.HeadDownloadInfo)
 	r.Get("/resources/download/:key", h.RedirectToDownload)
 
+	h.registerAltSource(r, dau)
+
 	// For Developer
 	versions := r.Group("/resources/:rid/versions")
 	versions.Use("/", middleware.NewValidateUploader())
@@ -276,84 +278,12 @@ func (h *VersionHandler) CreateVersionCallBack(c *fiber.Ctx) error {
 }
 
 func (h *VersionHandler) doValidateCDK(info *GetLatestVersionRequest, resourceId, ip string) (int64, error) {
-
-	h.logger.Info("Validating CDK")
-
-	body, err := sonic.Marshal(ValidateCDKRequest{
+	return h.versionLogic.ValidateCDK(ValidateCDKRequest{
 		CDK:      info.CDK,
 		Resource: resourceId,
 		UA:       info.UserAgent,
 		IP:       ip,
 	})
-
-	if err != nil {
-		h.logger.Error("Failed to marshal JSON",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	var (
-		conf    = config.GConfig
-		agent   = fiber.AcquireAgent()
-		request = agent.Request()
-		resp    = fasthttp.AcquireResponse()
-		result  ValidateResponse
-	)
-
-	defer func() {
-		fiber.ReleaseAgent(agent)
-		fasthttp.ReleaseResponse(resp)
-	}()
-
-	request.SetRequestURI(conf.Auth.CDKValidationURL)
-	request.Header.SetMethod(fiber.MethodPost)
-	request.Header.SetContentType(fiber.MIMEApplicationJSON)
-	request.SetBody(body)
-
-	if err := agent.Parse(); err != nil {
-		h.logger.Error("Failed to parse request",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	if err := agent.Do(request, resp); err != nil {
-		h.logger.Error("Failed to send request",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	if err := sonic.Unmarshal(resp.Body(), &result); err != nil {
-		h.logger.Error("Failed to decode response",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	var (
-		code = result.Code
-		msg  = result.Msg
-	)
-	switch {
-	case code > 0:
-		h.logger.Info("cdk validation failed",
-			zap.Int("code", code),
-			zap.String("msg", msg),
-		)
-		return 0, errs.New(code, fiber.StatusForbidden, msg, nil)
-	case code < 0:
-		h.logger.Error("CDK validation failed",
-			zap.Int("code", code),
-			zap.String("msg", msg),
-		)
-		return 0, errors.New("unknown error")
-	}
-
-	h.logger.Info("CDK validation success")
-
-	return result.Data, nil
 }
 
 func (h *VersionHandler) doHandleGetLatestParam(c *fiber.Ctx) (*GetLatestVersionRequest, error) {

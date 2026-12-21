@@ -31,9 +31,9 @@ func TestCorruptFileHashesReturnErrorWithoutSkipOrCachePoison(t *testing.T) {
 	v1 := client.Version.Create().SetResource(res).SetName("v1").SetNumber(1).SaveX(ctx)
 	v2 := client.Version.Create().SetResource(res).SetName("v2").SetNumber(2).SaveX(ctx)
 
-	s1, err := l.storageLogic.CreateFullUpdateStorage(ctx, v1.ID, "windows", "amd64", "/p/v1.zip", types.Zip, "h1", 100, map[string]string{"a.txt": "1"})
+	s1, err := l.storageLogic.CreateFullUpdateStorage(ctx, v1.ID, "windows", "amd64", "/p/v1.zip", types.Zip, "h1", 100, map[string]string{"a.txt": "1"}, nil)
 	require.NoError(t, err)
-	s2, err := l.storageLogic.CreateFullUpdateStorage(ctx, v2.ID, "windows", "amd64", "/p/v2.zip", types.Zip, "h2", 100, map[string]string{"a.txt": "2"})
+	s2, err := l.storageLogic.CreateFullUpdateStorage(ctx, v2.ID, "windows", "amd64", "/p/v2.zip", types.Zip, "h2", 100, map[string]string{"a.txt": "2"}, nil)
 	require.NoError(t, err)
 
 	// Corrupt v2's storage_file_hashes row.
@@ -91,7 +91,7 @@ func TestFullUpdateStorageCacheStoresCompressedHashesAndServesHits(t *testing.T)
 	for i := range 100 {
 		hashes["assets/dir/file_"+strconv.Itoa(i)+".png"] = strings.Repeat("a", 64)
 	}
-	st, err := l.storageLogic.CreateFullUpdateStorage(ctx, v1.ID, "windows", "amd64", "/p/v1.zip", types.Zip, "h1", 100, hashes)
+	st, err := l.storageLogic.CreateFullUpdateStorage(ctx, v1.ID, "windows", "amd64", "/p/v1.zip", types.Zip, "h1", 100, hashes, nil)
 	require.NoError(t, err)
 
 	// The first read caches the compressed bytes.
@@ -162,9 +162,9 @@ func TestPatchSkippedWhenHashesMissing(t *testing.T) {
 	p2 := filepath.Join(t.TempDir(), "v2.zip")
 	require.NoError(t, os.WriteFile(p2, []byte("zip"), 0o644))
 
-	_, err := l.storageLogic.CreateFullUpdateStorage(ctx, v1.ID, "windows", "amd64", "/p/v1.zip", types.Zip, "h1", 100, nil)
+	_, err := l.storageLogic.CreateFullUpdateStorage(ctx, v1.ID, "windows", "amd64", "/p/v1.zip", types.Zip, "h1", 100, nil, nil)
 	require.NoError(t, err)
-	_, err = l.storageLogic.CreateFullUpdateStorage(ctx, v2.ID, "windows", "amd64", p2, types.Zip, "h2", 100, map[string]string{"a.txt": "2"})
+	_, err = l.storageLogic.CreateFullUpdateStorage(ctx, v2.ID, "windows", "amd64", p2, types.Zip, "h2", 100, map[string]string{"a.txt": "2"}, nil)
 	require.NoError(t, err)
 
 	require.NoError(t, l.GenerateIncrementalPackage(ctx, res.ID, v2.ID, v1.ID, "windows", "amd64"))

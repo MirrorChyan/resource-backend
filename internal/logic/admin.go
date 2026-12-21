@@ -3,11 +3,13 @@ package logic
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
 	"github.com/MirrorChyan/resource-backend/internal/cache"
 	"github.com/MirrorChyan/resource-backend/internal/ent"
+	"github.com/MirrorChyan/resource-backend/internal/logic/misc"
 	. "github.com/MirrorChyan/resource-backend/internal/model"
 	"github.com/MirrorChyan/resource-backend/internal/model/types"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/errs"
@@ -127,6 +129,9 @@ func (l *ResourceLogic) changePlatformUpdateType(ctx context.Context, id, os, ar
 	if err != nil {
 		return nil, err
 	}
+	if err := checkIOSFull(res, os, own); err != nil {
+		return nil, err
+	}
 	row, err := l.platformRepo.Get(ctx, res.ID, os, arch)
 	if err != nil && !ent.IsNotFound(err) {
 		return nil, err
@@ -173,6 +178,18 @@ func (l *ResourceLogic) checkPackSwitch(ctx context.Context, res *ent.Resource, 
 	}
 	if uploaded {
 		return errs.NewUnchecked("the platform has uploads, it cannot switch between pack and another update type")
+	}
+	return nil
+}
+
+// checkIOSFull keeps an iOS platform full, own being its update type after the change:
+// IPAs are served whole, and uploads to an iOS platform of another type are refused.
+func checkIOSFull(res *ent.Resource, os string, own types.Update) error {
+	if os != misc.OSiOS {
+		return nil
+	}
+	if t := platformState(res, own).UpdateType; t != types.UpdateFull.String() {
+		return errs.NewUnchecked(fmt.Sprintf("iOS packages are served full, the ios platform cannot serve %s updates", t))
 	}
 	return nil
 }

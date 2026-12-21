@@ -33,6 +33,9 @@ type MultiCacheGroup struct {
 	// key: resourceId -> update types of the platforms that have their own / cache empty;
 	// readers share the map, never modify it
 	PlatformUpdateTypeCache *Cache[string, map[model.Platform]types.Update]
+
+	// key: storageId, without the icon
+	AppMetaCache *Cache[string, *ent.StorageAppMeta]
 }
 
 // evictChannel tells every instance to drop all of its caches
@@ -53,6 +56,7 @@ func (g *MultiCacheGroup) EvictAll() {
 	g.MultiVersionInfoCache.EvictAll()
 	g.ResourceInfoCache.EvictAll()
 	g.PlatformUpdateTypeCache.EvictAll()
+	g.AppMetaCache.EvictAll()
 }
 
 // PublishPlatformUpdateTypeEvict asks every instance, this one included, to drop the
@@ -87,6 +91,8 @@ func newVersionCacheGroup() *MultiCacheGroup {
 		MultiVersionInfoCache:   NewWeightedCache[string, *model.MultiVersionInfo](168*time.Hour, 32<<20, 4096, multiVersionInfoCost),
 		ResourceInfoCache:       NewCache[string, *ent.Resource](24*time.Hour, 1024),
 		PlatformUpdateTypeCache: NewCache[string, map[model.Platform]types.Update](24*time.Hour, 1024),
+		// the newest iOS package of each resource and channel
+		AppMetaCache: NewCache[string, *ent.StorageAppMeta](72*time.Hour, 1024),
 	}
 }
 
@@ -99,6 +105,7 @@ func (g *MultiCacheGroup) Collector() prometheus.Collector {
 		"multi_version_info":      g.MultiVersionInfoCache,
 		"resource_info":           g.ResourceInfoCache,
 		"platform_update_type":    g.PlatformUpdateTypeCache,
+		"app_meta":                g.AppMetaCache,
 	}
 }
 

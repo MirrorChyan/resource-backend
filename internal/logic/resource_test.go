@@ -13,6 +13,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/cache"
 	"github.com/MirrorChyan/resource-backend/internal/ent"
 	"github.com/MirrorChyan/resource-backend/internal/ent/storage"
+	"github.com/MirrorChyan/resource-backend/internal/logic/misc"
 	"github.com/MirrorChyan/resource-backend/internal/model"
 	"github.com/MirrorChyan/resource-backend/internal/model/types"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/errs"
@@ -26,6 +27,7 @@ func newTestCacheGroup() *cache.MultiCacheGroup {
 		IncrementalUpdateInfoCache: cache.NewCache[string, *model.IncrementalUpdateInfo](time.Hour, 1024),
 		ResourceInfoCache:          cache.NewCache[string, *ent.Resource](-1, 1024),
 		PlatformUpdateTypeCache:    cache.NewCache[string, map[model.Platform]types.Update](-1, 1024),
+		AppMetaCache:               cache.NewCache[string, *ent.StorageAppMeta](-1, 1024),
 	}
 }
 
@@ -145,6 +147,34 @@ func TestPlatformUpdateTypeChanges(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, inherit, change.Before)
 	require.Equal(t, inherit, change.After)
+}
+
+func TestIOSPlatformStaysFull(t *testing.T) {
+	ctx := context.Background()
+	l, client, _ := newResourceTestLogic(t)
+	client.Resource.Create().SetID("res").SetName("res").SetDescription("").SaveX(ctx)
+	client.Resource.Create().SetID("full").SetName("full").SetDescription("").
+		SetUpdateType(types.UpdateFull.String()).SaveX(ctx)
+
+	for _, ut := range []types.Update{types.UpdateIncremental, types.UpdatePack} {
+		_, err := l.SetPlatformUpdateType(ctx, "res", misc.OSiOS, misc.IOSArch, ut)
+		require.ErrorContains(t, err, "iOS packages are served full", ut)
+	}
+	_, err := l.SetPlatformUpdateType(ctx, "res", misc.OSiOS, misc.IOSArch, types.UpdateFull)
+	require.NoError(t, err)
+	// it would take the incremental updates of the resource back
+	_, err = l.DeletePlatformUpdateType(ctx, "res", misc.OSiOS, misc.IOSArch)
+	require.ErrorContains(t, err, "cannot serve incremental updates")
+	require.Equal(t, 1, client.ResourcePlatformConfig.Query().CountX(ctx))
+
+	_, err = l.SetPlatformUpdateType(ctx, "full", misc.OSiOS, misc.IOSArch, types.UpdateFull)
+	require.NoError(t, err)
+	_, err = l.DeletePlatformUpdateType(ctx, "full", misc.OSiOS, misc.IOSArch)
+	require.NoError(t, err, "a full resource keeps it full")
+
+	// other platforms take any type
+	_, err = l.SetPlatformUpdateType(ctx, "res", "android", misc.IOSArch, types.UpdateIncremental)
+	require.NoError(t, err)
 }
 
 func TestPlatformUpdateTypeOfUnknownResource(t *testing.T) {

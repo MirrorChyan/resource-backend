@@ -82,7 +82,7 @@ func TestCreateStoresHashesInTheTableAndSkipsEmpty(t *testing.T) {
 		"bin/app.exe": strings.Repeat("a", 64),
 		"README.md":   strings.Repeat("b", 64),
 	}
-	full, err := stRepo.CreateFullUpdateStorage(ctx, v1.ID, "windows", "amd64", "/p/1.zip", "h1", types.Zip, 100, hashes)
+	full, err := stRepo.CreateFullUpdateStorage(ctx, v1.ID, "windows", "amd64", "/p/1.zip", "h1", types.Zip, 100, hashes, nil)
 	require.NoError(t, err)
 
 	// New table has compressed row.
@@ -104,9 +104,9 @@ func TestCreateStoresHashesInTheTableAndSkipsEmpty(t *testing.T) {
 	require.Equal(t, 2, packRow.Entries)
 
 	// Nil and empty map do NOT create a row in storage_file_hashes.
-	nilSt, err := stRepo.CreateFullUpdateStorage(ctx, v1.ID, "android", "arm64", "/p/app.apk", "h3", "", 300, nil)
+	nilSt, err := stRepo.CreateFullUpdateStorage(ctx, v1.ID, "android", "arm64", "/p/app.apk", "h3", "", 300, nil, nil)
 	require.NoError(t, err)
-	emptySt, err := stRepo.CreateFullUpdateStorage(ctx, v2.ID, "linux", "amd64", "/p/app.bin", "h4", "", 400, map[string]string{})
+	emptySt, err := stRepo.CreateFullUpdateStorage(ctx, v2.ID, "linux", "amd64", "/p/app.bin", "h4", "", 400, map[string]string{}, nil)
 	require.NoError(t, err)
 
 	exists, err := client.StorageFileHash.Query().Where(storagefilehash.StorageIDIn(nilSt.ID, emptySt.ID)).Exist(ctx)
@@ -210,7 +210,7 @@ func TestStorageQueriesDoNotReadFileHashes(t *testing.T) {
 	stRepo, client, _, rec := newRepoTestEnv(t)
 	v1, v2 := seedVersions(t, client)
 
-	full, err := stRepo.CreateFullUpdateStorage(ctx, v2.ID, "windows", "amd64", "/p/full.zip", "hf", types.Zip, 100, map[string]string{"a": "b"})
+	full, err := stRepo.CreateFullUpdateStorage(ctx, v2.ID, "windows", "amd64", "/p/full.zip", "hf", types.Zip, 100, map[string]string{"a": "b"}, nil)
 	require.NoError(t, err)
 
 	// One retained incremental package and one purged incremental package (package_path IS NULL).
