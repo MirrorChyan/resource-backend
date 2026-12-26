@@ -115,6 +115,14 @@ const (
 )
 
 const (
+	// DefaultQueue is where asynq puts the tasks given no queue: the uploads and the purge
+	DefaultQueue = "default"
+	// DiffQueue holds the diff tasks, so that they need not wait for every upload queued
+	// before them
+	DiffQueue = "diff"
+)
+
+const (
 	VersionPrefix = "ver"
 )
 
