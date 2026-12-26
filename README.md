@@ -28,7 +28,7 @@ A high-performance Go-based resource distribution backend service for managing v
 
 ## Prerequisites
 
-- Go 1.25.3+
+- Go 1.27.5+
 - MySQL 8.0+
 - Redis 6.0+
 - (Optional) Consul for service discovery
@@ -498,7 +498,7 @@ Structured logging with Zap:
 ### Docker Deployment
 
 ```dockerfile
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27-alpine AS builder
 WORKDIR /app
 COPY . .
 RUN go mod download
