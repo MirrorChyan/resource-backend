@@ -19,7 +19,7 @@ import (
 	"github.com/MirrorChyan/resource-backend/internal/logic"
 	. "github.com/MirrorChyan/resource-backend/internal/model"
 	"github.com/MirrorChyan/resource-backend/internal/pkg/restserver/response"
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"go.uber.org/zap"
 )
 
@@ -176,6 +176,8 @@ func (h *VersionHandler) Register(r fiber.Router) {
 	// for daily active user
 	dau := middleware.NewDailyActiveUserRecorder(h.versionLogic.GetRedisClient())
 
+	// for the site, which shows versions and is no client: it records no daily active user
+	r.Get("/resources/summary", h.GetSummaries)
 	r.Get("/resources/:rid/latest", dau, h.GetLatest)
 	r.Head("/resources/download/:key", h.HeadDownloadInfo)
 	r.Get("/resources/download/:key", h.RedirectToDownload)
@@ -221,7 +223,7 @@ func bindPlatform(os, arch *string) error {
 	return nil
 }
 
-func (h *VersionHandler) Create(c *fiber.Ctx) error {
+func (h *VersionHandler) Create(c fiber.Ctx) error {
 
 	resourceId := c.Params(ResourceKey)
 
@@ -234,7 +236,7 @@ func (h *VersionHandler) Create(c *fiber.Ctx) error {
 		return err
 	}
 
-	token, err := h.versionLogic.CreatePreSignedUrl(c.UserContext(), CreateVersionParam{
+	token, err := h.versionLogic.CreatePreSignedUrl(c.Context(), CreateVersionParam{
 		ResourceID: resourceId,
 		Name:       req.Name,
 		OS:         req.OS,
@@ -249,7 +251,7 @@ func (h *VersionHandler) Create(c *fiber.Ctx) error {
 	return c.JSON(response.Success(token))
 }
 
-func (h *VersionHandler) CreateVersionCallBack(c *fiber.Ctx) error {
+func (h *VersionHandler) CreateVersionCallBack(c fiber.Ctx) error {
 
 	resourceId := c.Params(ResourceKey)
 
@@ -262,7 +264,7 @@ func (h *VersionHandler) CreateVersionCallBack(c *fiber.Ctx) error {
 		return err
 	}
 
-	statusKey, err := h.versionLogic.ProcessCreateVersionCallback(c.UserContext(), CreateVersionCallBackParam{
+	statusKey, err := h.versionLogic.ProcessCreateVersionCallback(c.Context(), CreateVersionCallBackParam{
 		ResourceID: resourceId,
 		Name:       req.Name,
 		OS:         req.OS,
@@ -286,7 +288,7 @@ func (h *VersionHandler) doValidateCDK(info *GetLatestVersionRequest, resourceId
 	})
 }
 
-func (h *VersionHandler) doHandleGetLatestParam(c *fiber.Ctx) (*GetLatestVersionRequest, error) {
+func (h *VersionHandler) doHandleGetLatestParam(c fiber.Ctx) (*GetLatestVersionRequest, error) {
 
 	var req GetLatestVersionRequest
 	if err := validator.ValidateQuery(c, &req); err != nil {
@@ -303,7 +305,49 @@ func (h *VersionHandler) doHandleGetLatestParam(c *fiber.Ctx) (*GetLatestVersion
 	return &req, nil
 }
 
-func (h *VersionHandler) GetLatest(c *fiber.Ctx) error {
+// maxSummaryResources bounds the resources one summary request asks for. As many ids of
+// the greatest length fit the read buffer of the request line and headers.
+const maxSummaryResources = 50
+
+// GetSummaries returns the latest version of each channel of the resources rids lists,
+// comma separated; the resources that are not served are left out.
+func (h *VersionHandler) GetSummaries(c fiber.Ctx) error {
+	ids, err := parseSummaryIDs(c.Query("rids"))
+	if err != nil {
+		return err
+	}
+	data, err := h.versionLogic.GetResourceSummaries(c.Context(), ids)
+	if err != nil {
+		return err
+	}
+	return c.JSON(response.Success(data))
+}
+
+// parseSummaryIDs splits the list, skipping blanks and repeats. The ids are copied: fiber
+// reuses the request's memory after the handler returns.
+func parseSummaryIDs(raw string) ([]string, error) {
+	var (
+		ids  []string
+		seen = make(map[string]struct{})
+	)
+	for id := range strings.SplitSeq(raw, ",") {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, strings.Clone(id))
+	}
+	if len(ids) == 0 || len(ids) > maxSummaryResources {
+		return nil, errs.ErrInvalidParams
+	}
+	return ids, nil
+}
+
+func (h *VersionHandler) GetLatest(c fiber.Ctx) error {
 
 	param, err := h.doHandleGetLatestParam(c)
 	if err != nil {
@@ -311,7 +355,7 @@ func (h *VersionHandler) GetLatest(c *fiber.Ctx) error {
 	}
 
 	var (
-		ctx            = c.UserContext()
+		ctx            = c.Context()
 		ip             = c.IP()
 		resourceId     = param.ResourceID
 		currentVersion = param.CurrentVersion
@@ -405,10 +449,10 @@ func (h *VersionHandler) GetLatest(c *fiber.Ctx) error {
 	return c.JSON(response.Success(data))
 }
 
-func (h *VersionHandler) RedirectToDownload(c *fiber.Ctx) error {
+func (h *VersionHandler) RedirectToDownload(c fiber.Ctx) error {
 	var (
 		rk  = c.Params("key")
-		ctx = c.UserContext()
+		ctx = c.Context()
 	)
 
 	url, err := h.versionLogic.GetDistributeLocation(ctx, rk)
@@ -422,13 +466,13 @@ func (h *VersionHandler) RedirectToDownload(c *fiber.Ctx) error {
 		zap.String("distribute key", rk),
 		zap.String("download url", url),
 	)
-	return c.Redirect(url)
+	return c.Redirect().Status(fiber.StatusFound).To(url)
 }
 
-func (h *VersionHandler) HeadDownloadInfo(c *fiber.Ctx) error {
+func (h *VersionHandler) HeadDownloadInfo(c fiber.Ctx) error {
 	var (
 		rk  = c.Params("key")
-		ctx = c.UserContext()
+		ctx = c.Context()
 	)
 
 	info, err := h.versionLogic.GetDownloadInfo(ctx, rk)
@@ -468,9 +512,9 @@ var (
 // doPrepareVersionMetaUpdate runs the prelude shared by UpdateReleaseNote and
 // UpdateCustomData: the resource existence check and the request body parse. A banned
 // resource is reported as not found.
-func (h *VersionHandler) doPrepareVersionMetaUpdate(c *fiber.Ctx, resourceId string) (*UpdateVersionMetaRequest, error) {
+func (h *VersionHandler) doPrepareVersionMetaUpdate(c fiber.Ctx, resourceId string) (*UpdateVersionMetaRequest, error) {
 
-	resExist, err := h.resourceLogic.Available(c.UserContext(), resourceId)
+	resExist, err := h.resourceLogic.Available(c.Context(), resourceId)
 	switch {
 	case err != nil:
 		h.logger.Error("Failed to check if resource exists",
@@ -487,7 +531,7 @@ func (h *VersionHandler) doPrepareVersionMetaUpdate(c *fiber.Ctx, resourceId str
 	}
 
 	req := &UpdateVersionMetaRequest{}
-	if err := c.BodyParser(req); err != nil {
+	if err := c.Bind().Body(req); err != nil {
 		h.logger.Error("failed to parse request body",
 			zap.Error(err),
 			zap.String("input", string(c.Body())),
@@ -532,10 +576,10 @@ func (h *VersionHandler) doReportVersionMetaUpdateErr(what, resourceId, versionN
 	return errs.NewUnexpected("internal server error", err)
 }
 
-func (h *VersionHandler) UpdateReleaseNote(c *fiber.Ctx) error {
+func (h *VersionHandler) UpdateReleaseNote(c fiber.Ctx) error {
 
 	var (
-		ctx        = c.UserContext()
+		ctx        = c.Context()
 		resourceId = c.Params(ResourceKey)
 	)
 
@@ -563,10 +607,10 @@ func (h *VersionHandler) UpdateReleaseNote(c *fiber.Ctx) error {
 	return c.JSON(response.Success(nil))
 }
 
-func (h *VersionHandler) UpdateCustomData(c *fiber.Ctx) error {
+func (h *VersionHandler) UpdateCustomData(c fiber.Ctx) error {
 
 	var (
-		ctx        = c.UserContext()
+		ctx        = c.Context()
 		resourceId = c.Params(ResourceKey)
 	)
 
@@ -596,13 +640,13 @@ func (h *VersionHandler) UpdateCustomData(c *fiber.Ctx) error {
 	return c.JSON(response.Success(nil))
 }
 
-func (h *VersionHandler) GetVersionStatus(c *fiber.Ctx) error {
+func (h *VersionHandler) GetVersionStatus(c fiber.Ctx) error {
 	var req GetVersionStatusRequest
 	if err := validator.ValidateQuery(c, &req); err != nil {
 		return err
 	}
 
-	ctx := c.UserContext()
+	ctx := c.Context()
 
 	status, err := h.versionLogic.GetProcessingStatus(ctx, req.Key)
 	if err != nil {

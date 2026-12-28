@@ -52,7 +52,7 @@ func GetAll(targetDir string) (map[string]string, error) {
 		flag = atomic.Bool{}
 	)
 	flag.Store(false)
-	wg.SetLimit(runtime.NumCPU() * 10)
+	wg.SetLimit(runtime.NumCPU())
 	for i := range tmp {
 		if flag.Load() {
 			break

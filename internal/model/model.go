@@ -18,13 +18,9 @@ type DownloadValidateCDKRequest struct {
 	Filesize int64  `json:"filesize"`
 }
 
-type CDKAuthResponse struct {
-	Code int    `json:"code"`
-	Msg  string `json:"msg"`
-}
-
 type ValidateResponse struct {
-	Code int    `json:"code"`
+	// nil when the response omits code or sets it to null
+	Code *int   `json:"code"`
 	Msg  string `json:"msg"`
 	Data int64  `json:"data"`
 }

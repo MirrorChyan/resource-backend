@@ -17,7 +17,7 @@ A high-performance Go-based resource distribution backend service for managing v
 
 ## Tech Stack
 
-- **Framework**: Fiber v2 (high-performance HTTP framework)
+- **Framework**: Fiber v3 (high-performance HTTP framework)
 - **Database**: MySQL with Ent ORM (Facebook's entity framework)
 - **Cache**: Redis + Ristretto (in-memory)
 - **Task Queue**: Asynq (Redis-backed)
@@ -28,7 +28,7 @@ A high-performance Go-based resource distribution backend service for managing v
 
 ## Prerequisites
 
-- Go 1.25.3+
+- Go 1.27.5+
 - MySQL 8.0+
 - Redis 6.0+
 - (Optional) Consul for service discovery
@@ -498,7 +498,7 @@ Structured logging with Zap:
 ### Docker Deployment
 
 ```dockerfile
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27-alpine AS builder
 WORKDIR /app
 COPY . .
 RUN go mod download
@@ -536,7 +536,7 @@ For production, consider using migration tools like `atlas` or `migrate`.
 ### Common Issues
 
 **Q: Build fails with "package X is not in std"**
-A: Ensure Go version 1.25.3+ is installed and GOROOT is set correctly.
+A: Ensure Go version 1.27.5+ is installed and GOROOT is set correctly.
 
 **Q: Wire generation fails**
 A: Run `go install github.com/google/wire/cmd/wire@latest` first.

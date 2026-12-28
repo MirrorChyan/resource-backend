@@ -32,6 +32,20 @@ type QueryLatestResponseData struct {
 	CDKExpiredTime int64  `json:"cdk_expired_time,omitempty"`
 }
 
+// ChannelVersion is the latest version of a channel and when it was last published.
+type ChannelVersion struct {
+	VersionName string    `json:"version_name"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// ResourceSummary holds, for each channel, the version its users get on the platform with
+// the newest one; a channel is absent when no platform has a version in it.
+type ResourceSummary struct {
+	Stable *ChannelVersion `json:"stable,omitempty"`
+	Beta   *ChannelVersion `json:"beta,omitempty"`
+	Alpha  *ChannelVersion `json:"alpha,omitempty"`
+}
+
 type GetVersionStatusResponseData struct {
 	Status int `json:"status"`
 }

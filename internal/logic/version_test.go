@@ -359,9 +359,18 @@ func TestUpdateRequestHonorsSkipFlag(t *testing.T) {
 			require.NoError(t, err)
 			if flagged {
 				require.Empty(t, generated)
-			} else {
-				require.Len(t, generated, 1)
+				return
 			}
+			require.Len(t, generated, 1)
+
+			// the diff task waits apart from the uploads, in a queue the workers take from
+			inspector := asynq.NewInspector(asynq.RedisClientOpt{Addr: f.l.rdb.Options().Addr})
+			t.Cleanup(func() { _ = inspector.Close() })
+			queued, err := inspector.ListPendingTasks(misc.DiffQueue)
+			require.NoError(t, err)
+			require.Len(t, queued, 1)
+			require.Equal(t, misc.DiffTask, queued[0].Type)
+			require.Contains(t, taskQueues, queued[0].Queue)
 		})
 	}
 }

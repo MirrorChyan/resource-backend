@@ -149,7 +149,7 @@ func (l *VersionLogic) doPickUpdatePackage(ctx context.Context, param UpdateRequ
 		return nil, err
 	}
 
-	task := asynq.NewTask(misc.DiffTask, payload, asynq.MaxRetry(5))
+	task := asynq.NewTask(misc.DiffTask, payload, asynq.MaxRetry(5), asynq.Queue(misc.DiffQueue))
 	submitted, err := l.taskQueue.Enqueue(task)
 	if err != nil {
 		rollback()

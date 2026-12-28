@@ -260,7 +260,7 @@ func extractZipFile(origin string, pending map[string]string) error {
 	)
 
 	flag.Store(false)
-	wg.SetLimit(runtime.NumCPU() * 10)
+	wg.SetLimit(runtime.NumCPU())
 	for _, t := range fileList {
 		if flag.Load() {
 			break

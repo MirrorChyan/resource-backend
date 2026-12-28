@@ -15,8 +15,7 @@ import (
 	"time"
 
 	"github.com/MirrorChyan/resource-backend/internal/pkg/errs"
-	"github.com/gofiber/fiber/v2"
-	"github.com/valyala/fasthttp"
+	"github.com/gofiber/fiber/v3"
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/hibiken/asynq"
@@ -713,6 +712,7 @@ func (l *VersionLogic) doPostCreateResources(resourceId string) {
 			}
 		}
 	}
+	cg.ResourceSummaryCache.Delete(cg.GetCacheKey(resourceId))
 }
 
 func (l *VersionLogic) GetProcessingStatus(ctx context.Context, key string) (misc.PollingStatus, error) {
@@ -1118,67 +1118,62 @@ func (l *VersionLogic) doGetLatestVersionInfo(resourceId, os, arch, channel stri
 		}
 	}
 
-	switch channel {
-	case types.ChannelStable.String():
-		if stable != nil {
-			return stable, nil
-		}
-	case types.ChannelBeta.String():
-		v, err := l.doCompare(stable, beta)
-		if err != nil {
-			l.logger.Error("failed to compare stable version",
-				zap.Any("stable", stable),
-				zap.Any("beta", beta),
-			)
-			v = beta
-		}
-		if v != nil {
-			return v, nil
-		}
-	case types.ChannelAlpha.String():
-		v, err := l.doCompare(stable, beta, alpha)
-		if err != nil {
-			l.logger.Error("failed to compare stable version",
-				zap.Any("stable", stable),
-				zap.Any("beta", beta),
-				zap.Any("alpha", alpha),
-			)
-			v = alpha
-		}
-		if v != nil {
-			return v, nil
-		}
+	v, ok := l.resolveChannel(channel, stable, beta, alpha)
+	if !ok {
+		l.logger.Error("failed to compare stable version",
+			zap.String("channel", channel),
+			zap.Any("stable", stable),
+			zap.Any("beta", beta),
+			zap.Any("alpha", alpha),
+		)
 	}
-
+	if v != nil {
+		return v, nil
+	}
 	return nil, errs.ErrResourceNotFound
 }
 
-func (l *VersionLogic) doCompare(args ...*LatestVersionInfo) (*LatestVersionInfo, error) {
-	var r *LatestVersionInfo
-	for i := range args {
-		info := args[i]
-		if info == nil {
-			continue
+// resolveChannel returns the version users of the channel get, given the latest version
+// of each channel: beta gets the greater of stable and beta, alpha the greatest of the
+// three. When two of the names do not compare, the channel gets its own and ok is false.
+func (l *VersionLogic) resolveChannel(channel string, stable, beta, alpha *LatestVersionInfo) (*LatestVersionInfo, bool) {
+	switch channel {
+	case types.ChannelStable.String():
+		return stable, true
+	case types.ChannelBeta.String():
+		if v, ok := l.greatestVersion(stable, beta); ok {
+			return v, true
 		}
-		if r == nil {
+		return beta, false
+	case types.ChannelAlpha.String():
+		if v, ok := l.greatestVersion(stable, beta, alpha); ok {
+			return v, true
+		}
+		return alpha, false
+	}
+	return nil, true
+}
+
+// greatestVersion returns the greatest of the versions, nil ones skipped, and false when
+// two of them do not compare.
+func (l *VersionLogic) greatestVersion(infos ...*LatestVersionInfo) (*LatestVersionInfo, bool) {
+	var r *LatestVersionInfo
+	for _, info := range infos {
+		switch {
+		case info == nil:
+		case r == nil:
 			r = info
-		} else {
-			result := l.comparator.Compare(r.VersionName, info.VersionName)
-			if !result.Comparable {
-				err := errors.New("failed to compare versions")
-				l.logger.Error("Failed to compare versions",
-					zap.Any("previous version", r),
-					zap.Any("current version", info),
-					zap.Error(err),
-				)
-				return nil, err
+		default:
+			c := l.comparator.Compare(r.VersionName, info.VersionName)
+			if !c.Comparable {
+				return nil, false
 			}
-			if result.Result == vercomp.Less {
+			if c.Result == vercomp.Less {
 				r = info
 			}
 		}
 	}
-	return r, nil
+	return r, true
 }
 
 func (l *VersionLogic) cleanRootStoragePath(p string) string {
@@ -1282,65 +1277,15 @@ func (l *VersionLogic) redeemDistribute(ctx context.Context, info *DistributeInf
 		return "", misc.PublicCDKNotDownloadableError
 	}
 
-	body, err := sonic.Marshal(DownloadValidateCDKRequest{
+	if _, err := l.callAuth(GConfig.Auth.DownloadValidationURL, DownloadValidateCDKRequest{
 		CDK:      info.CDK,
 		Resource: info.Resource,
 		UA:       info.UA,
 		IP:       info.IP,
 		Version:  info.Version,
 		Filesize: info.Filesize,
-	})
-	if err != nil {
+	}); err != nil {
 		return "", err
-	}
-
-	var (
-		conf    = GConfig
-		agent   = fiber.AcquireAgent()
-		request = agent.Request()
-		resp    = fasthttp.AcquireResponse()
-		result  CDKAuthResponse
-	)
-
-	defer func() {
-		fiber.ReleaseAgent(agent)
-		fasthttp.ReleaseResponse(resp)
-	}()
-
-	request.SetRequestURI(conf.Auth.DownloadValidationURL)
-	request.Header.SetMethod(fiber.MethodPost)
-	request.Header.SetContentType(fiber.MIMEApplicationJSON)
-	request.SetBody(body)
-
-	if err := agent.Parse(); err != nil {
-		l.logger.Error("Failed to parse request",
-			zap.Error(err),
-		)
-		return "", err
-	}
-
-	if err := agent.Do(request, resp); err != nil {
-		l.logger.Error("Failed to send request",
-			zap.Error(err),
-		)
-		return "", err
-	}
-
-	if err := sonic.Unmarshal(resp.Body(), &result); err != nil {
-		l.logger.Error("Failed to decode response",
-			zap.Error(err),
-		)
-		return "", err
-	}
-	var (
-		code = result.Code
-		msg  = result.Msg
-	)
-	switch {
-	case code > 0:
-		return "", errs.New(code, fiber.StatusForbidden, msg, nil)
-	case code < 0:
-		return "", errors.New("unknown error")
 	}
 
 	url, err := l.distributeLogic.Distribute(info)
@@ -1353,78 +1298,7 @@ func (l *VersionLogic) redeemDistribute(ctx context.Context, info *DistributeInf
 
 // ValidateCDK returns when the cdk expires; a refusal is an errs.Error.
 func (l *VersionLogic) ValidateCDK(req ValidateCDKRequest) (int64, error) {
-
-	l.logger.Info("Validating CDK")
-
-	body, err := sonic.Marshal(req)
-	if err != nil {
-		l.logger.Error("Failed to marshal JSON",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	var (
-		conf    = GConfig
-		agent   = fiber.AcquireAgent()
-		request = agent.Request()
-		resp    = fasthttp.AcquireResponse()
-		result  ValidateResponse
-	)
-
-	defer func() {
-		fiber.ReleaseAgent(agent)
-		fasthttp.ReleaseResponse(resp)
-	}()
-
-	request.SetRequestURI(conf.Auth.CDKValidationURL)
-	request.Header.SetMethod(fiber.MethodPost)
-	request.Header.SetContentType(fiber.MIMEApplicationJSON)
-	request.SetBody(body)
-
-	if err := agent.Parse(); err != nil {
-		l.logger.Error("Failed to parse request",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	if err := agent.Do(request, resp); err != nil {
-		l.logger.Error("Failed to send request",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	if err := sonic.Unmarshal(resp.Body(), &result); err != nil {
-		l.logger.Error("Failed to decode response",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	var (
-		code = result.Code
-		msg  = result.Msg
-	)
-	switch {
-	case code > 0:
-		l.logger.Info("cdk validation failed",
-			zap.Int("code", code),
-			zap.String("msg", msg),
-		)
-		return 0, errs.New(code, fiber.StatusForbidden, msg, nil)
-	case code < 0:
-		l.logger.Error("CDK validation failed",
-			zap.Int("code", code),
-			zap.String("msg", msg),
-		)
-		return 0, errors.New("unknown error")
-	}
-
-	l.logger.Info("CDK validation success")
-
-	return result.Data, nil
+	return l.callAuth(GConfig.Auth.CDKValidationURL, req)
 }
 
 func (l *VersionLogic) GetDownloadInfo(ctx context.Context, rk string) (map[string]string, error) {

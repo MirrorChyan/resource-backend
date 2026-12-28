@@ -19,6 +19,7 @@ type LatestVersionInfo struct {
 	PackagePath   sql.NullString `db:"package_path"`
 	FileSize      int64          `db:"file_size"`
 	CreatedAt     time.Time      `db:"created_at"`
+	StoredAt      time.Time      `db:"stored_at"`
 	VersionSerial int            `db:"version_serial"`
 }
 type ResourcePurgeInfo struct {

@@ -75,6 +75,19 @@ func (l logger) Fatal(args ...any) {
 	l.lg.Fatal(append([]any{"asynq: "}, args...)...)
 }
 
+// taskConcurrency is how many tasks run at once. Storing a package copies, unpacks and
+// hashes it, and building a patch extracts and packs its files: a release uploading a
+// dozen packages would otherwise fill the disk queue, which the database shares.
+const taskConcurrency = 4
+
+// taskQueues weighs the queues, whose tasks share the taskConcurrency slots; one takes all
+// of them while the other is empty. Uploads weigh more: a version is not served before its
+// package is stored, while a pair is served the full package until its patch is built.
+var taskQueues = map[string]int{
+	misc.DefaultQueue: 3,
+	misc.DiffQueue:    1,
+}
+
 func InitAsynqServer(l *zap.Logger, v *VersionLogic) *asynq.Server {
 	var (
 		conf = config.GConfig
@@ -84,7 +97,8 @@ func InitAsynqServer(l *zap.Logger, v *VersionLogic) *asynq.Server {
 		DB:   conf.Redis.AsynqDB,
 	}, asynq.Config{
 		Logger:      logger{l.Sugar()},
-		Concurrency: 100,
+		Concurrency: taskConcurrency,
+		Queues:      taskQueues,
 	})
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(misc.DiffTask, doHandleGeneratePackage(l, v))

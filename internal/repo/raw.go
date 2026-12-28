@@ -60,7 +60,40 @@ select *
 from latest
 where latest.version_serial not in (1, 2)
 `
+	// sql3 is sql1 for every platform at once: the latest full version of each channel and
+	// platform.
+	sql3 = `
+with latest as (select v.name                                                                       as version_name,
+                       v.channel                                                                    as channel,
+                       v.created_at                                                                 as created_at,
+                       s.os                                                                         as os,
+                       s.arch                                                                       as arch,
+                       s.created_at                                                                 as stored_at,
+                       row_number() over (partition by channel,os,arch order by s.created_at desc ) as version_serial
+                from versions v
+                         left join storages s on v.id = s.version_storages
+                where s.package_path is not null
+                  and v.resource_versions = ?
+                  and s.update_type = 'full')
+select version_name, channel, created_at, os, arch, stored_at
+from latest
+where latest.version_serial = 1
+`
 )
+
+// GetPlatformLatestVersions returns the latest version of each channel on each platform,
+// without its number, notes and package.
+func (r *RawQuery) GetPlatformLatestVersions(resourceId string) ([]model.LatestVersionInfo, error) {
+	var result []model.LatestVersionInfo
+	if err := r.dx.Select(&result, sql3, resourceId); err != nil {
+		zap.L().Error("GetPlatformLatestVersions",
+			zap.String("resource id", resourceId),
+			zap.Error(err),
+		)
+		return nil, err
+	}
+	return result, nil
+}
 
 func (r *RawQuery) GetSpecifiedLatestVersion(resourceId, os, arch string) ([]model.LatestVersionInfo, error) {
 	var result []model.LatestVersionInfo

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/MirrorChyan/resource-backend/internal/pkg/errs"
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 const ResourceKey = "rid"
@@ -112,6 +112,14 @@ const (
 	ProcessStorageTask = "storage"
 	DiffTask           = "diff"
 	PurgeTask          = "purge"
+)
+
+const (
+	// DefaultQueue is where asynq puts the tasks given no queue: the uploads and the purge
+	DefaultQueue = "default"
+	// DiffQueue holds the diff tasks, so that they need not wait for every upload queued
+	// before them
+	DiffQueue = "diff"
 )
 
 const (
