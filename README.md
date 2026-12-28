@@ -536,7 +536,7 @@ For production, consider using migration tools like `atlas` or `migrate`.
 ### Common Issues
 
 **Q: Build fails with "package X is not in std"**
-A: Ensure Go version 1.25.3+ is installed and GOROOT is set correctly.
+A: Ensure Go version 1.27.5+ is installed and GOROOT is set correctly.
 
 **Q: Wire generation fails**
 A: Run `go install github.com/google/wire/cmd/wire@latest` first.

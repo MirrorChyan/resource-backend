@@ -27,5 +27,5 @@ func (a Adapter) Start(ctx context.Context) error {
 
 func (a Adapter) Stop(ctx context.Context) error {
 
-	return a.restServer.Shutdown()
+	return a.restServer.ShutdownWithContext(ctx)
 }

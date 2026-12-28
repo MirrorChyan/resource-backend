@@ -147,13 +147,23 @@ func (h *VersionHandler) GetAltSourceIcon(c fiber.Ctx) error {
 	return c.Send(icon)
 }
 
-// MaskAltSourceCDK hides the cdk of an AltSource URL, for logs.
+// LogURL returns the URL of the request for logs, the cdk of an AltSource masked. It takes
+// the path the router matched: the one sent may spell a route another way, as /%61ltsource.
+func LogURL(c fiber.Ctx) string {
+	uri := c.Path()
+	if query := c.Request().URI().QueryString(); len(query) > 0 {
+		uri += "?" + string(query)
+	}
+	return MaskAltSourceCDK(uri)
+}
+
+// MaskAltSourceCDK hides the cdk of an AltSource URL, for logs. Routes match in any case.
 func MaskAltSourceCDK(uri string) string {
 	path, query, hasQuery := strings.Cut(uri, "?")
 	// /resources/<rid>/altsource/<cdk>[/...]
 	parts := strings.SplitN(path, "/", 6)
-	if len(parts) < 5 || parts[0] != "" || parts[1] != "resources" || parts[3] != "altsource" ||
-		parts[4] == "" || parts[4] == altSourceIcon {
+	if len(parts) < 5 || parts[0] != "" || !strings.EqualFold(parts[1], "resources") || !strings.EqualFold(parts[3], "altsource") ||
+		parts[4] == "" || strings.EqualFold(parts[4], altSourceIcon) {
 		return uri
 	}
 	parts[4] = "***"
