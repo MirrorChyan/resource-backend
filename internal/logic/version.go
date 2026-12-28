@@ -16,7 +16,6 @@ import (
 
 	"github.com/MirrorChyan/resource-backend/internal/pkg/errs"
 	"github.com/gofiber/fiber/v3"
-	"github.com/valyala/fasthttp"
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/hibiken/asynq"
@@ -1278,59 +1277,15 @@ func (l *VersionLogic) redeemDistribute(ctx context.Context, info *DistributeInf
 		return "", misc.PublicCDKNotDownloadableError
 	}
 
-	body, err := sonic.Marshal(DownloadValidateCDKRequest{
+	if _, err := l.callAuth(GConfig.Auth.DownloadValidationURL, DownloadValidateCDKRequest{
 		CDK:      info.CDK,
 		Resource: info.Resource,
 		UA:       info.UA,
 		IP:       info.IP,
 		Version:  info.Version,
 		Filesize: info.Filesize,
-	})
-	if err != nil {
+	}); err != nil {
 		return "", err
-	}
-
-	var (
-		conf    = GConfig
-		request = fasthttp.AcquireRequest()
-		resp    = fasthttp.AcquireResponse()
-		result  CDKAuthResponse
-	)
-
-	defer func() {
-		fasthttp.ReleaseRequest(request)
-		fasthttp.ReleaseResponse(resp)
-	}()
-
-	request.SetRequestURI(conf.Auth.DownloadValidationURL)
-	request.Header.SetMethod(fiber.MethodPost)
-	request.Header.SetContentType(fiber.MIMEApplicationJSON)
-	request.SetBody(body)
-	// one connection per call, as fiber v2's Agent did: a POST is not retried on a stale keep-alive connection
-	request.SetConnectionClose()
-
-	if err := fasthttp.Do(request, resp); err != nil {
-		l.logger.Error("Failed to send request",
-			zap.Error(err),
-		)
-		return "", err
-	}
-
-	if err := sonic.Unmarshal(resp.Body(), &result); err != nil {
-		l.logger.Error("Failed to decode response",
-			zap.Error(err),
-		)
-		return "", err
-	}
-	var (
-		code = result.Code
-		msg  = result.Msg
-	)
-	switch {
-	case code > 0:
-		return "", errs.New(code, fiber.StatusForbidden, msg, nil)
-	case code < 0:
-		return "", errors.New("unknown error")
 	}
 
 	url, err := l.distributeLogic.Distribute(info)
@@ -1343,72 +1298,7 @@ func (l *VersionLogic) redeemDistribute(ctx context.Context, info *DistributeInf
 
 // ValidateCDK returns when the cdk expires; a refusal is an errs.Error.
 func (l *VersionLogic) ValidateCDK(req ValidateCDKRequest) (int64, error) {
-
-	l.logger.Info("Validating CDK")
-
-	body, err := sonic.Marshal(req)
-	if err != nil {
-		l.logger.Error("Failed to marshal JSON",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	var (
-		conf    = GConfig
-		request = fasthttp.AcquireRequest()
-		resp    = fasthttp.AcquireResponse()
-		result  ValidateResponse
-	)
-
-	defer func() {
-		fasthttp.ReleaseRequest(request)
-		fasthttp.ReleaseResponse(resp)
-	}()
-
-	request.SetRequestURI(conf.Auth.CDKValidationURL)
-	request.Header.SetMethod(fiber.MethodPost)
-	request.Header.SetContentType(fiber.MIMEApplicationJSON)
-	request.SetBody(body)
-	// one connection per call, as fiber v2's Agent did: a POST is not retried on a stale keep-alive connection
-	request.SetConnectionClose()
-
-	if err := fasthttp.Do(request, resp); err != nil {
-		l.logger.Error("Failed to send request",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	if err := sonic.Unmarshal(resp.Body(), &result); err != nil {
-		l.logger.Error("Failed to decode response",
-			zap.Error(err),
-		)
-		return 0, err
-	}
-
-	var (
-		code = result.Code
-		msg  = result.Msg
-	)
-	switch {
-	case code > 0:
-		l.logger.Info("cdk validation failed",
-			zap.Int("code", code),
-			zap.String("msg", msg),
-		)
-		return 0, errs.New(code, fiber.StatusForbidden, msg, nil)
-	case code < 0:
-		l.logger.Error("CDK validation failed",
-			zap.Int("code", code),
-			zap.String("msg", msg),
-		)
-		return 0, errors.New("unknown error")
-	}
-
-	l.logger.Info("CDK validation success")
-
-	return result.Data, nil
+	return l.callAuth(GConfig.Auth.CDKValidationURL, req)
 }
 
 func (l *VersionLogic) GetDownloadInfo(ctx context.Context, rk string) (map[string]string, error) {
