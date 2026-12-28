@@ -32,7 +32,7 @@ type QueryLatestResponseData struct {
 	CDKExpiredTime int64  `json:"cdk_expired_time,omitempty"`
 }
 
-// ChannelVersion is the latest version of a channel and when it was released.
+// ChannelVersion is the latest version of a channel and when it was last published.
 type ChannelVersion struct {
 	VersionName string    `json:"version_name"`
 	UpdatedAt   time.Time `json:"updated_at"`

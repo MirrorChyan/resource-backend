@@ -68,24 +68,41 @@ func (l *VersionLogic) getResourceSummary(ctx context.Context, id string) (*Reso
 	return *val, nil
 }
 
-// summarize takes the newest version of each channel among the platforms, then resolves
-// the channels as the latest version does.
+// summarize resolves the channels of each platform as the latest version does, then takes
+// the newest version of each channel among the platforms.
 func (l *VersionLogic) summarize(rows []LatestVersionInfo) *ResourceSummary {
 	if len(rows) == 0 {
 		return nil
 	}
-	channels := make(map[string][]*LatestVersionInfo, 3)
-	for i := range rows {
-		channels[rows[i].Channel] = append(channels[rows[i].Channel], &rows[i])
-	}
+	// the channels of each platform, in the order of the rows: of two names that compare
+	// equal the first is taken, which is to be the same one each time
 	var (
-		stable = l.newestOfPlatforms(channels[types.ChannelStable.String()])
-		beta   = l.newestOfPlatforms(channels[types.ChannelBeta.String()])
-		alpha  = l.newestOfPlatforms(channels[types.ChannelAlpha.String()])
+		platforms []map[string]*LatestVersionInfo
+		index     = make(map[Platform]int)
 	)
+	for i := range rows {
+		p := Platform{OS: rows[i].OS, Arch: rows[i].Arch}
+		n, ok := index[p]
+		if !ok {
+			n = len(platforms)
+			index[p] = n
+			platforms = append(platforms, make(map[string]*LatestVersionInfo, 3))
+		}
+		platforms[n][rows[i].Channel] = &rows[i]
+	}
 	resolve := func(channel types.Channel) *ChannelVersion {
-		v, _ := l.resolveChannel(channel.String(), stable, beta, alpha)
-		return toChannelVersion(v)
+		var infos []*LatestVersionInfo
+		for _, own := range platforms {
+			v, _ := l.resolveChannel(channel.String(),
+				own[types.ChannelStable.String()],
+				own[types.ChannelBeta.String()],
+				own[types.ChannelAlpha.String()],
+			)
+			if v != nil {
+				infos = append(infos, v)
+			}
+		}
+		return l.newestOfPlatforms(infos)
 	}
 	return &ResourceSummary{
 		Stable: resolve(types.ChannelStable),
@@ -94,23 +111,24 @@ func (l *VersionLogic) summarize(rows []LatestVersionInfo) *ResourceSummary {
 	}
 }
 
-// newestOfPlatforms returns the greatest of the latest versions of the platforms, or the
-// one created last when their names do not compare, as names of the stable channel may not.
-func (l *VersionLogic) newestOfPlatforms(infos []*LatestVersionInfo) *LatestVersionInfo {
+// newestOfPlatforms returns the greatest of the versions the platforms serve, or the one
+// created last when their names do not compare, as names of the stable channel may not. It
+// is dated by its last package to be stored, which a republish stores again.
+func (l *VersionLogic) newestOfPlatforms(infos []*LatestVersionInfo) *ChannelVersion {
 	if len(infos) == 0 {
 		return nil
 	}
-	if v, ok := l.greatestVersion(infos...); ok {
-		return v
+	newest, ok := l.greatestVersion(infos...)
+	if !ok {
+		newest = slices.MaxFunc(infos, func(a, b *LatestVersionInfo) int {
+			return a.CreatedAt.Compare(b.CreatedAt)
+		})
 	}
-	return slices.MaxFunc(infos, func(a, b *LatestVersionInfo) int {
-		return a.CreatedAt.Compare(b.CreatedAt)
-	})
-}
-
-func toChannelVersion(info *LatestVersionInfo) *ChannelVersion {
-	if info == nil {
-		return nil
+	at := newest.StoredAt
+	for _, info := range infos {
+		if info.VersionName == newest.VersionName && info.StoredAt.After(at) {
+			at = info.StoredAt
+		}
 	}
-	return &ChannelVersion{VersionName: info.VersionName, UpdatedAt: info.CreatedAt}
+	return &ChannelVersion{VersionName: newest.VersionName, UpdatedAt: at}
 }

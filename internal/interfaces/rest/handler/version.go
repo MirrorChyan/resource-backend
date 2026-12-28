@@ -305,8 +305,9 @@ func (h *VersionHandler) doHandleGetLatestParam(c fiber.Ctx) (*GetLatestVersionR
 	return &req, nil
 }
 
-// maxSummaryResources bounds the resources one summary request asks for.
-const maxSummaryResources = 200
+// maxSummaryResources bounds the resources one summary request asks for. As many ids of
+// the greatest length fit the read buffer of the request line and headers.
+const maxSummaryResources = 50
 
 // GetSummaries returns the latest version of each channel of the resources rids lists,
 // comma separated; the resources that are not served are left out.

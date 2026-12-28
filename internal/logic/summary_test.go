@@ -186,3 +186,36 @@ func TestLatestBetaOfAStableNameThatDoesNotCompare(t *testing.T) {
 		Beta:   channelVersion("v1.0.0-beta.1", 1),
 	}, f.summary())
 }
+
+// The channels resolve on each platform before the platforms merge: a channel a client of
+// any platform gets a version in is not missing.
+func TestSummaryResolvesTheChannelsOfEachPlatform(t *testing.T) {
+	f := newSummaryFixture(t)
+	f.store(f.version(version.ChannelStable, "build-a", 1), "windows", storage.UpdateTypeFull, 1)
+	f.store(f.version(version.ChannelBeta, "v1.0.0-beta.1", 2), "linux", storage.UpdateTypeFull, 2)
+
+	beta := channelVersion("v1.0.0-beta.1", 2)
+	requireSummary(t, &model.ResourceSummary{Stable: channelVersion("build-a", 1), Beta: beta, Alpha: beta}, f.summary())
+}
+
+// Of names that compare equal, the summary shows the same one each time.
+func TestSummaryOfNamesThatCompareEqual(t *testing.T) {
+	l, _, _ := newServingTestLogic(t)
+	rows := []model.LatestVersionInfo{
+		{VersionName: "v1.0.0", Channel: "stable", OS: "windows"},
+		{VersionName: "1.0.0", Channel: "stable", OS: "linux"},
+		{VersionName: "v1.0.0", Channel: "stable", OS: "android"},
+	}
+	for range 50 {
+		require.Equal(t, "v1.0.0", l.summarize(rows).Stable.VersionName)
+	}
+}
+
+// A republished version is dated by its republish, not by when it was created.
+func TestSummaryDatesARepublishedVersion(t *testing.T) {
+	f := newSummaryFixture(t)
+	f.store(f.version(version.ChannelStable, "v1.0.0", 1), "windows", storage.UpdateTypeFull, 9)
+
+	stable := channelVersion("v1.0.0", 9)
+	requireSummary(t, &model.ResourceSummary{Stable: stable, Beta: stable, Alpha: stable}, f.summary())
+}
